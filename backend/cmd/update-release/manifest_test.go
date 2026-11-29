@@ -183,6 +183,9 @@ func TestPrintLdflags(t *testing.T) {
 	if !strings.Contains(got, "luckytv/backend/internal/desktopupdate.PublicKey="+public) {
 		t.Fatalf("missing public key ldflag: %s", got)
 	}
+	if !strings.Contains(got, "luckytv/backend/internal/desktopupdate.Channel=stable") {
+		t.Fatalf("missing stable channel ldflag: %s", got)
+	}
 	t.Setenv(publicKeyEnv, public)
 	t.Setenv("LUCKYTV_UPDATER_FEED_URL", "https://example.com/desktop-update.json")
 	stdout.Reset()
@@ -195,6 +198,50 @@ func TestPrintLdflags(t *testing.T) {
 	t.Setenv(publicKeyEnv, "")
 	if err := run([]string{"print-ldflags"}, ioDiscard{}, ioDiscard{}); err == nil {
 		t.Fatal("expected missing public key to fail")
+	}
+}
+
+func TestSignSchema3PreviewManifest(t *testing.T) {
+	dir := t.TempDir()
+	public, private, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	privatePath := filepath.Join(dir, "private")
+	if err := writeKeyFile(privatePath, encodeKey(private), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	version := "v2.2.5-nightly.20261129.1830.42.1.a1b2c3d"
+	zipPath := packageNamed(t, dir, platformDarwinARM64, version)
+	manifestPath := filepath.Join(dir, "desktop-update-nightly-v1.json")
+	if err := run([]string{
+		"sign",
+		"--schema", "3",
+		"--channel", "nightly",
+		"--version", version,
+		"--base-version", "v2.2.5",
+		"--published-at", "2026-11-29T18:30:00Z",
+		"--min-client-version", "v2.2.5",
+		"--commit", testCommit,
+		"--notes", "nightly build",
+		"--private-key", privatePath,
+		"--expect-public-key", encodeKey(public),
+		"--output", manifestPath,
+		"--require-platforms", "darwin-arm64",
+		"--asset", "darwin-arm64=" + zipPath,
+	}, ioDiscard{}, ioDiscard{}); err != nil {
+		t.Fatalf("sign schema 3: %v", err)
+	}
+	body, err := verifyEnvelopeFile(manifestPath, public)
+	if err != nil {
+		t.Fatalf("verify schema 3: %v", err)
+	}
+	if body.Schema != payloadSchemaPreview || body.Channel != "nightly" || body.BaseVersion != "v2.2.5" || body.PublishedAt != "2026-11-29T18:30:00Z" {
+		t.Fatalf("unexpected preview payload: %#v", body)
+	}
+	asset := body.Platforms[platformDarwinARM64]
+	if asset.URL != "" || len(asset.URLs) != 1 || !strings.Contains(asset.URLs[0], "/"+version+"/") || len(asset.Deltas) != 0 {
+		t.Fatalf("unexpected preview asset: %#v", asset)
 	}
 }
 
@@ -289,7 +336,7 @@ func TestSignSchema2AndFromEnvelopeWithDomesticMirror(t *testing.T) {
 		t.Fatal("expected untrusted domestic domain to fail")
 	}
 
-		// Reject --domestic-download-base on schema 1
+	// Reject --domestic-download-base on schema 1
 	if err := run([]string{
 		"sign",
 		"--schema", "1",
@@ -381,10 +428,10 @@ func packageNamed(t *testing.T, dir, platform, version string) string {
 		}
 		writer := zip.NewWriter(file)
 		for name, body := range map[string]string{
-			"LuckyTV.app/Contents/MacOS/LuckyTV":                                                                   "binary-" + version,
-			"LuckyTV.app/Contents/MacOS/cli/luckytv":                                                               "cli",
+			"LuckyTV.app/Contents/MacOS/LuckyTV":                                                                  "binary-" + version,
+			"LuckyTV.app/Contents/MacOS/cli/luckytv":                                                              "cli",
 			"LuckyTV.app/Contents/Info.plist":                                                                     "<plist>" + version + "</plist>",
-			"LuckyTV.app/Contents/Resources/plugin-packages/core.luckytv-plugin":                                   "plugin",
+			"LuckyTV.app/Contents/Resources/plugin-packages/core.luckytv-plugin":                                  "plugin",
 			"LuckyTV.app/Contents/Resources/agent-host/server.mjs":                                                "host",
 			"LuckyTV.app/Contents/Resources/agent-host/session-identity.mjs":                                      "identity",
 			"LuckyTV.app/Contents/Resources/agent-host/canvas-turn.mjs":                                           "turn",

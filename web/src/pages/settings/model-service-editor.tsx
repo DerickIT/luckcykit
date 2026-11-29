@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Alert, Button, Checkbox, Form, Input, Segmented, Select, Spin } from "antd";
-import { ArrowLeft, Check, ChevronDown, KeyRound, Pencil, Search, Settings2, ShieldCheck, Trash2 } from "lucide-react";
-import { AppModal } from "@/components/ui/product/app-modal";
+import { Check, ChevronDown, KeyRound, Pencil, Search, Settings2, ShieldCheck, Trash2 } from "lucide-react";
+import { AppDrawer } from "@/components/ui/product/app-drawer";
 import { ModelLogo } from "@/components/model-logo";
 import { ChannelHeadersEditor, validateChannelHeaders } from "@/components/channel-headers-editor";
 import { fetchChannelModels, type ChannelModelFetchResult } from "@/services/api/image-models";
@@ -78,7 +78,6 @@ export function updateManualModelEntry(options: {
 export function ModelServiceEditor({ initial, onClose, onSave }: { initial?: ModelChannel; onClose: () => void; onSave: (channel: ModelChannel) => Promise<void> }) {
     const [draft, setDraft] = useState<ModelChannel>(() => initial ? structuredClone(initial) : { ...createModelChannel(), name: "", baseUrl: "" });
     const [presetId, setPresetId] = useState<ModelServicePresetId>(() => initial ? servicePresetFor(initial) : "compatible");
-    const [step, setStep] = useState(initial ? 1 : 0);
     const [advanced, setAdvanced] = useState(false);
     const [moreVendors, setMoreVendors] = useState(false);
     const [catalog, setCatalog] = useState<ChannelModelCatalogItem[]>(() => {
@@ -188,7 +187,6 @@ export function ModelServiceEditor({ initial, onClose, onSave }: { initial?: Mod
         setCatalog(next);
         setCatalogRead(true);
         setNotice(result.models.length ? `已读取 ${result.models.length} 个模型，勾选你要使用的模型；列表里没有的模型可以在下面直接填 ID 添加。` : "服务没有返回模型，在下面填写模型 ID 再点「添加」。");
-        setStep(1);
     };
     const fetchModels = async () => {
         if (isTopazUpscaleChannel(draft)) return;
@@ -205,10 +203,9 @@ export function ModelServiceEditor({ initial, onClose, onSave }: { initial?: Mod
         } catch (failure) {
             if (alive.current && !request.signal.aborted) {
                 setError(getTransportFailureKind(failure) === "timeout" ? "读取模型目录超时，请检查地址和网络后重试" : failure instanceof Error ? failure.message : "读取模型失败");
-                // 第二步没有「手动添加模型」按钮，只有下方的模型 ID 输入框；提示要跟着当前步骤走。
                 setNotice(servicePresetFor(draft) === "ark"
-                    ? `火山方舟不提供 OpenAI 格式的模型目录，${step === 0 ? "点「手动添加模型」" : "在下面填写模型 ID"}手动填写。`
-                    : `读不到模型目录时仍可手动添加模型 ID，${step === 0 ? "点「手动添加模型」" : "在下面填写"}继续；生成仍需要正确的服务地址、凭证和接口格式。`);
+                    ? "火山方舟不提供 OpenAI 格式的模型目录，请在下方手动填写模型 ID。"
+                    : "读不到模型目录时仍可在下方手动添加模型 ID；生成仍需要正确的服务地址、凭证和接口格式。");
             }
         } finally { if (alive.current) setBusy(false); }
     };
@@ -322,7 +319,7 @@ export function ModelServiceEditor({ initial, onClose, onSave }: { initial?: Mod
         setError("");
     };
     const save = async () => {
-        if (!validateConnection()) { setStep(0); return; }
+        if (!validateConnection()) return;
         if (!draft.models.length) { setError("请至少选择或添加一个模型"); return; }
         const profiles = isTopazUpscaleChannel(draft) ? draft.modelProfiles || [] : draft.models.map((id) => withSiblingProtocol(draft, serviceModelProfile(draft, catalog.find((item) => item.id === id) || { id }, protocols)));
         const missing = profiles.find((profile) => !profile.protocol);
@@ -334,7 +331,7 @@ export function ModelServiceEditor({ initial, onClose, onSave }: { initial?: Mod
         }
         // 没单独配置协议的模型会在上面补成预设协议，所以凭证要按真正提交的 profiles 再查一次，
         // 否则「旧连接里的文本模型 + Agent Plan 视频模型」这种混用会被漏过去。
-        if (!validateConnection(true, { ...draft, modelProfiles: profiles })) { setStep(0); return; }
+        if (!validateConnection(true, { ...draft, modelProfiles: profiles })) return;
         setBusy(true);
         setSaving(true);
         setError("");
@@ -348,7 +345,7 @@ export function ModelServiceEditor({ initial, onClose, onSave }: { initial?: Mod
         const profile = serviceModelProfile(draft, item, protocols);
         return `${item.id} ${seedancePortraitLabel(item.id) || item.displayName || ""}`.toLowerCase().includes(query.toLowerCase()) && (filter === "all" || profile.capability === filter);
     });
-    if (isTopazUpscaleChannel(draft)) return <AppModal open centered width={520} title="fal · Topaz 专用超分" footer={null} closable={!saving} keyboard={!saving} mask={{ closable: false }} onCancel={onClose}>
+    if (isTopazUpscaleChannel(draft)) return <AppDrawer open placement="right" size="min(520px, 100vw)" title="fal · Topaz 专用超分" footer={null} closable={!saving} keyboard={!saving} mask={{ closable: false }} onClose={onClose}>
         <Form layout="vertical" requiredMark={false} disabled={saving} className="pt-2" onFinish={() => void save()}>
             <p className="mb-4 text-sm text-foreground/65">从图片或视频节点上方的「AI超分」使用。</p>
             <Form.Item label="渠道名称"><Input aria-label="渠道名称" value={draft.name} onChange={event => patch({ name: event.target.value })} /></Form.Item>
@@ -358,7 +355,7 @@ export function ModelServiceEditor({ initial, onClose, onSave }: { initial?: Mod
             {error ? <Alert className="mb-4" type="error" title={error} /> : null}
             <div className="flex justify-end gap-2"><Button onClick={onClose}>取消</Button><Button type="primary" htmlType="submit" loading={saving}>保存</Button></div>
         </Form>
-    </AppModal>;
+    </AppDrawer>;
     const selectedPreset = MODEL_SERVICE_PRESETS.find((item) => item.id === presetId)!;
     const pluginServiceList = pluginServices(protocols);
     const pluginService = pluginServiceList.find((item) => item.value === draft.interfaceType);
@@ -370,16 +367,12 @@ export function ModelServiceEditor({ initial, onClose, onSave }: { initial?: Mod
         ? `请先在左侧「插件」中心启用 ${selectedPreset.name} 插件，再使用预置模型与协议。`
         : "";
 
-    return <AppModal open centered width={1000} flush footer={null} title={null} closable={!saving} keyboard={!saving} mask={{ closable: false }} onCancel={() => { catalogRequest.current?.abort(); onClose(); }} rootClassName="model-service-modal">
+    return <AppDrawer open placement="right" size="min(1040px, 100vw)" flush footer={null} closable={!saving} keyboard={!saving} mask={{ closable: false }} onClose={() => { catalogRequest.current?.abort(); onClose(); }} rootClassName="model-service-drawer">
         <div className="model-service-header">
-            <h2>{initial ? `管理 ${initial.name}` : "连接你的模型服务"}</h2>
-            <ol className="model-service-steps" aria-label="接入步骤">
-                <li aria-current={step === 0 ? "step" : undefined}><span>{step > 0 ? <Check size={13} /> : "1"}</span>连接服务</li>
-                <li aria-current={step === 1 ? "step" : undefined}><span>2</span>选择模型</li>
-            </ol>
+            <h2>{initial ? `管理 ${initial.name}` : "添加模型服务"}</h2>
         </div>
         <div className="model-service-body" aria-busy={busy} inert={busy}>
-            {step === 0 ? <div className="model-service-connection">
+            <div className="model-service-connection">
                 <aside className="model-service-providers" aria-label="选择服务商">
                     <p className="model-service-label">选择服务商</p>
                     {MODEL_SERVICE_PRESETS.map((preset) => {
@@ -425,8 +418,9 @@ export function ModelServiceEditor({ initial, onClose, onSave }: { initial?: Mod
                         <ChannelHeadersEditor value={draft.headers} onChange={(headers) => patch({ headers })} />
                     </div>}
                 </Form>
-            </div> : <div className="model-service-models">
-                <div className="model-service-catalog-header"><div><h3>选择你要使用的模型</h3><p>{draft.name || "我的模型服务"} · {catalogRead ? "目录已读取" : "支持手动添加模型"}</p></div><Button icon={<Search size={14} />} loading={busy} disabled={protocolLoading} onClick={() => void fetchModels()}>读取模型</Button></div>
+            </div>
+            <div className="model-service-models">
+                <div className="model-service-catalog-header"><div><h3>模型目录</h3><p>{draft.name || "我的模型服务"} · {catalogRead ? `已读取 ${catalog.length} 个模型` : "可以读取目录，也可以手动添加"}</p></div><Button icon={<Search size={14} />} loading={busy} disabled={protocolLoading} onClick={() => void fetchModels()}>重新读取</Button></div>
                 <Input aria-label="搜索模型" prefix={<Search size={16} />} placeholder="搜索模型名称" value={query} onChange={(event) => setQuery(event.target.value)} allowClear />
                 <div className="model-service-filter"><Segmented value={filter} onChange={(value) => setFilter(String(value))} options={[{ label: "全部", value: "all" }, ...Object.entries(CAPABILITY_LABELS).map(([value, label]) => ({ value, label }))]} /><span>已选 {draft.models.length} 个</span></div>
                 <div className="model-service-catalog">
@@ -440,7 +434,7 @@ export function ModelServiceEditor({ initial, onClose, onSave }: { initial?: Mod
                 </div>
                 <div className={`model-service-manual${editingManualId !== null ? " is-editing" : ""}`}><Input aria-label="模型 ID" placeholder={editingManualId !== null ? "修改模型 ID" : "手动输入模型 ID"} value={manualName} disabled={busy} onChange={(event) => setManualName(event.target.value)} onPressEnter={submitManual} /><Select aria-label="模型类型" placeholder="选择类型" value={manualCapability} disabled={busy} popupMatchSelectWidth={false} classNames={{ popup: { root: "model-service-type-select-popup" } }} onChange={setManualCapability} options={Object.entries(CAPABILITY_LABELS).map(([value, label]) => ({ value, label }))} /><Button type={editingManualId !== null ? "primary" : "default"} disabled={busy || protocolLoading || !manualName.trim()} onClick={submitManual}>{editingManualId !== null ? "保存修改" : "添加"}</Button>{editingManualId !== null && <Button disabled={busy} onClick={cancelEditManual}>取消</Button>}</div>
                 {draft.models.length > 0 && <><button type="button" className="model-service-advanced" aria-expanded={editingCapabilities} onClick={() => setEditingCapabilities(!editingCapabilities)}><Settings2 size={15} />高级模型设置与测试<ChevronDown size={14} /></button>{editingCapabilities && <ChannelModelSettings draft channel={draft} focusModel={focusModel} onChange={(modelProfiles) => setDraft((current) => ({ ...current, modelProfiles }))} />}</>}
-            </div>}
+            </div>
         </div>
         {/* 提示放在滚动区外面：表单长的时候，滚到底部才看到的错误等于没提示。 */}
         {(error || notice || credential.conflict || builtinPluginWarning) && <div className="model-service-feedback">
@@ -449,8 +443,9 @@ export function ModelServiceEditor({ initial, onClose, onSave }: { initial?: Mod
             {builtinPluginWarning && <Alert type="warning" showIcon title={builtinPluginWarning} />}
             {notice && <Alert type="info" showIcon title={notice} />}
         </div>}
-        <div className="model-service-footer">{step === 1 && <span>保存后，可在创作页选择这些模型</span>}<div>
-            {step === 0 ? <><Button disabled={busy} onClick={() => { if (validateConnection(false)) { setNotice(""); setStep(1); } }}>{isBuiltinPresetService(presetId) ? `查看预置模型 (${draft.models.length})` : "手动添加模型"}</Button>{isBuiltinPresetService(presetId) && <Button disabled={busy || protocolLoading || !draft.models.length || !builtinReady} icon={<Check size={15} />} onClick={() => void save()}>一键保存并启用</Button>}<Button type="primary" loading={busy} disabled={protocolLoading} onClick={() => void fetchModels()}>读取模型</Button></> : <><Button disabled={busy} icon={<ArrowLeft size={15} />} onClick={() => { setStep(0); setError(""); }}>连接信息</Button><Button type="primary" loading={busy} disabled={!draft.models.length || protocolLoading} icon={<Check size={15} />} onClick={() => void save()}>保存并使用</Button></>}
+        <div className="model-service-footer"><span>{draft.models.length ? `已选择 ${draft.models.length} 个模型` : "请选择模型或手动添加模型 ID"}</span><div>
+            <Button disabled={saving} onClick={onClose}>取消</Button>
+            <Button type="primary" loading={saving} disabled={busy || protocolLoading || !draft.models.length} icon={<Check size={15} />} onClick={() => void save()}>保存并使用</Button>
         </div></div>
-    </AppModal>;
+    </AppDrawer>;
 }

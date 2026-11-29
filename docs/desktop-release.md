@@ -29,7 +29,9 @@ LUCKYTV_GO_DIR=/tmp/luckytv-go.rpIfVN/go ./scripts/build-luckytv-release.sh
 | 变量 | 作用 |
 | --- | --- |
 | `LUCKYTV_UPDATER_PUBLIC_KEY` | 注入更新源公钥；缺省则更新器保持关闭 |
-| `LUCKYTV_UPDATER_FEED_URL` | 可选，默认官方 `desktop-update-v2.json` 地址（`v2.0.6` 及更早版本使用 `desktop-update.json`） |
+| `LUCKYTV_UPDATER_FEED_URL` | 可选，覆盖当前通道的更新清单地址 |
+| `LUCKYTV_UPDATER_CHANNEL` | `stable`、`beta` 或 `nightly`，默认 `stable`；会和 FeedURL 一起写入桌面二进制 |
+| `LUCKYTV_BUILD_VERSION` | 可选的构建版本覆盖；nightly 使用它，不修改根目录 `VERSION` |
 | `LUCKYTV_WAILS_PLATFORM` | 可选，例如 `darwin/arm64` 或 `darwin/amd64` |
 | `LUCKYTV_SKIP_LOCAL_VERIFY` | 设为 `1` 时跳过本地门禁；发布流水线的校验作业会跑门禁 |
 | `LUCKYTV_EXTRA_LDFLAGS` | 追加到写入 `backend/wails.yaml` 的 Go 链接参数 |
@@ -77,6 +79,8 @@ backend\cmd\desktop\build\bin\agent-host\bundled-plugins\{luckytv-plugin-market,
 | Windows 10/11 amd64 | Wails Windows 目标 | [Wails CLI platforms](https://wails.io/docs/reference/cli) |
 | Go 1.27.4 或更新，且在 PATH（或 `LUCKYTV_GO_DIR\bin\go.exe`） | 编译桌面后端；`backend/go.mod` 当前要求 1.27.4 | 仓库 `backend/go.mod` |
 | Bun 在 PATH | 运行发布脚本、修补 `backend/wails.yaml` 并在编译前把 `web/dist` 复制到嵌入目录 | 仓库 `scripts/build-luckytv-windows-release.ps1` |
+| Bun 1.4.4 | 当前 CI 与前端 packageManager 使用的版本；本地发布建议保持一致 | web/package.json、CI 工作流 |
+| Node.js 26.13.1 runtime | 打包内置 Agent Host；必须通过 LUCKYTV_NODE_RUNTIME 提供对应平台的 Node，不使用全局 Node | scripts/package-agent-host.mjs |
 | `CGO_ENABLED` 不能是 `0` | `gorm.io/driver/sqlite` 依赖 `github.com/mattn/go-sqlite3` | [go-sqlite3 README](https://github.com/mattn/go-sqlite3#windows) |
 | PATH 中的 `gcc`/`clang`，或可执行的 `CC` | 编译 go-sqlite3。Go 1.25 起 Windows CGO 需要支持 DWARF 5 的 GCC（binutils 2.37 或更新） | [go-sqlite3 Windows](https://github.com/mattn/go-sqlite3#windows)、[Go Minimum Requirements · cgo](https://go.dev/wiki/MinimumRequirements#cgo) |
 | 已有 `plugin-packages/*.luckytv-plugin`，或能现场打包 | 官方协议包是运行时依赖 | 仓库 `plugin-packages/build-packages.sh` |
@@ -208,7 +212,17 @@ export LUCKYTV_UPDATER_PUBLIC_KEY="$(tr -d '[:space:]' < /path/to/luckytv-update
 
 ### 发布
 
-版本号只来自仓库根目录 `VERSION`，必须是稳定的 `vMAJOR.MINOR.PATCH`。不要用预发布号，也不要按 `main` 的 commit SHA 轮询。
+LuckyTV 有三个彼此隔离的更新通道：
+
+- `stable` 继续使用根目录 `VERSION`、稳定 `vMAJOR.MINOR.PATCH`、schema 1/2 和现有 `release-desktop.yml`。稳定客户端只读取稳定清单。
+- `beta` 使用 schema 3 和 `vMAJOR.MINOR.PATCH-beta.N`，需要显式构建 beta 客户端。beta 客户端只读取 beta 清单。
+- `nightly` 使用 schema 3 和 `vMAJOR.MINOR.PATCH-nightly.YYYYMMDD.HHMM.<run-number>.<run-attempt>.<shortsha>`，由 `.github/workflows/nightly-desktop.yml` 定时构建。nightly 客户端只读取 nightly 清单。
+
+预览清单包含 `channel`、`baseVersion`、`publishedAt` 和可选的 `minClientVersion`，首期只使用 R2 完整 ZIP，不生成增量包或 CNB/COS 镜像。预览资源写入 `luckytv/<channel>/<version>/`，feed 指针分别是 `desktop-update-beta-v1.json` 和 `desktop-update-nightly-v1.json`。同一版本对象不可改写，feed 只能向前移动；失败时保留上一份可用指针。稳定、beta、nightly 之间不会自动切换或降级。
+
+预览发布使用独立的 `BEEFTV_PREVIEW_UPDATER_PRIVATE_KEY` secret 和 `BEEFTV_PREVIEW_UPDATER_PUBLIC_KEY` variable，并复用 R2 endpoint/bucket。配置缺失、签名不匹配、四个平台不齐或公开读回校验失败时，工作流不会激活预览 feed。首次使用预览通道前，必须先构建注入对应 channel 和公钥的客户端，再配置对应 feed。
+
+版本号只来自仓库根目录 `VERSION`，稳定发布必须是 `vMAJOR.MINOR.PATCH`。nightly 通过 `LUCKYTV_BUILD_VERSION` 传入临时版本，不能写回稳定 `VERSION`、`CHANGELOG.md` 或稳定清单。不要把预发布号交给稳定发布工作流，也不要按 `main` 的 commit SHA 覆盖稳定版本。
 
 正式文件名固定为：
 

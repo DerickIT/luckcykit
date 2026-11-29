@@ -307,9 +307,16 @@ function Invoke-PluginPackageBuild {
 if (-not (Test-Path -LiteralPath $versionFile -PathType Leaf)) {
     throw "VERSION file is required"
 }
-$versionValue = (Get-Content -LiteralPath $versionFile -Raw).Trim()
+$versionValue = ([string]$env:LUCKYTV_BUILD_VERSION).Trim()
+if ([string]::IsNullOrWhiteSpace($versionValue)) {
+    $versionValue = (Get-Content -LiteralPath $versionFile -Raw).Trim()
+}
 if ($versionValue -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$') {
     throw "Invalid VERSION: $versionValue"
+}
+$wailsVersionValue = ($versionValue -split '-', 2)[0]
+if ($wailsVersionValue -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+$') {
+    throw "Invalid Wails base version: $wailsVersionValue"
 }
 
 $failures = New-Object System.Collections.Generic.List[string]
@@ -360,11 +367,28 @@ if ([string]::IsNullOrWhiteSpace($env:GOTOOLCHAIN)) {
 
 $goVersionResult = Invoke-NativeExecutable -FilePath "go" -ArgumentList @("env", "GOVERSION") -CaptureOutput -FailureMessage "go env GOVERSION failed"
 $goVersion = ([string]$goVersionResult.Output).Trim()
-if ($goVersion -match '^go1\.(\d+)') {
-    $minor = [int]$Matches[1]
-    if ($minor -lt 25) {
-        throw "Go 1.25 or newer is required by backend/go.mod; found $goVersion"
-    }
+$goVersionMatch = [regex]::Match($goVersion, '^go(?<major>\d+)\.(?<minor>\d+)(?:\.(?<patch>\d+))?')
+if (-not $goVersionMatch.Success) {
+    throw "Unable to parse Go version from go env GOVERSION: $goVersion"
+}
+$goPatch = 0
+if ($goVersionMatch.Groups['patch'].Success) {
+    $goPatch = [int]$goVersionMatch.Groups['patch'].Value
+}
+$goVersionTuple = @(
+    [int]$goVersionMatch.Groups['major'].Value,
+    [int]$goVersionMatch.Groups['minor'].Value,
+    $goPatch
+)
+$requiredGoTuple = @(1, 27, 4)
+$goIsSupported = $false
+for ($i = 0; $i -lt $requiredGoTuple.Count; $i++) {
+    if ($goVersionTuple[$i] -gt $requiredGoTuple[$i]) { $goIsSupported = $true; break }
+    if ($goVersionTuple[$i] -lt $requiredGoTuple[$i]) { break }
+    if ($i -eq $requiredGoTuple.Count - 1) { $goIsSupported = $true }
+}
+if (-not $goIsSupported) {
+    throw "Go 1.27.4 or newer is required by backend/go.mod; found $goVersion"
 }
 Write-Step "Using $goVersion at $goPath"
 Write-Step "Using CGO compiler $cgoCompiler (CGO_ENABLED=1)"
@@ -405,6 +429,9 @@ if ([string]::IsNullOrWhiteSpace($env:CANVAS_BUILD_TIME)) {
     $env:CANVAS_BUILD_TIME = [DateTime]::UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ")
 }
 $env:CANVAS_BUILD_VERSION = $versionValue
+if ([string]::IsNullOrWhiteSpace($env:LUCKYTV_UPDATER_CHANNEL)) {
+    $env:LUCKYTV_UPDATER_CHANNEL = "stable"
+}
 $env:LUCKYTV_DIST_PLATFORM = "windows-amd64"
 $ldflags = "-X luckytv/backend/internal/buildinfo.Version=$versionValue -X luckytv/backend/internal/buildinfo.Commit=$commitValue -X luckytv/backend/internal/buildinfo.BuildTime=$($env:CANVAS_BUILD_TIME)"
 if (-not [string]::IsNullOrWhiteSpace($env:LUCKYTV_UPDATER_PUBLIC_KEY)) {
@@ -456,7 +483,7 @@ $manifestPath = Join-Path $repoRoot "backend\wails.yaml"
 [void](Invoke-NativeExecutable -FilePath "bun" -ArgumentList @(
     (Join-Path $repoRoot "scripts\wails-manifest-patch.mjs"),
     "--manifest", $manifestPath,
-    "--version", $versionValue,
+    "--version", $wailsVersionValue,
     "--ldflags", $ldflags
 ) -FailureMessage "failed to inject release metadata into wails.yaml")
 Push-Location (Join-Path $repoRoot "backend")

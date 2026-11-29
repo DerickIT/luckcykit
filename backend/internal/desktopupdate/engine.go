@@ -40,6 +40,7 @@ type Host struct {
 	CurrentVersion string
 	DataDir        string
 	Quit           func() error
+	Channel        string
 }
 
 type Options struct {
@@ -48,6 +49,7 @@ type Options struct {
 	DataDir             string
 	FeedURL             string
 	PublicKey           string
+	Channel             string
 	Platform            string
 	Locale              string
 	Timezone            string
@@ -70,6 +72,7 @@ type Engine struct {
 	state               UpdateState
 	enabled             bool
 	currentVersion      string
+	channel             string
 	feedURL             string
 	publicKey           ed25519.PublicKey
 	platform            string
@@ -101,6 +104,7 @@ func New(host Host) *Engine {
 	opts := Options{
 		CurrentVersion: host.CurrentVersion,
 		DataDir:        host.DataDir,
+		Channel:        host.Channel,
 		StagingRoot:    filepath.Join(host.DataDir, "cache", "updates"),
 		Quit:           host.Quit,
 		FeedURL:        FeedURL,
@@ -114,6 +118,7 @@ func NewWithOptions(opts Options) *Engine {
 	current := stringsOr(opts.CurrentVersion, buildinfo.Current().Version)
 	engine := &Engine{
 		currentVersion:      current,
+		channel:             stringsOr(opts.Channel, Channel),
 		locale:              opts.Locale,
 		timezone:            opts.Timezone,
 		client:              opts.Client,
@@ -234,7 +239,12 @@ func (e *Engine) CheckForUpdate(ctx context.Context) (UpdateState, error) {
 		e.fail(publicError(err))
 		return e.snapshot(), wrapPublic(err)
 	}
-	cmp, err := compareStable(e.currentVersion, payload.Version)
+	if (payload.Schema == payloadSchemaPreview && payload.Channel != e.channel) ||
+		(e.channel != "stable" && payload.Schema != payloadSchemaPreview) {
+		e.fail("更新通道与当前应用不匹配。")
+		return e.snapshot(), ErrWrongChannel
+	}
+	cmp, err := compareChannel(e.channel, e.currentVersion, payload.Version)
 	if err != nil {
 		e.fail("更新版本号无效。")
 		return e.snapshot(), err
@@ -595,6 +605,8 @@ func publicError(err error) string {
 		return "更新文件损坏或被篡改。"
 	case isError(err, ErrWrongPlatform):
 		return ErrWrongPlatform.Error()
+	case isError(err, ErrWrongChannel):
+		return ErrWrongChannel.Error()
 	case isError(err, ErrInvalidArchive):
 		return ErrInvalidArchive.Error()
 	case isError(err, ErrNoDowngrade):
@@ -632,6 +644,8 @@ func wrapPublic(err error) error {
 		return ErrTampered
 	case isError(err, ErrWrongPlatform):
 		return ErrWrongPlatform
+	case isError(err, ErrWrongChannel):
+		return ErrWrongChannel
 	case isError(err, ErrInvalidArchive):
 		return ErrInvalidArchive
 	case isError(err, ErrNoDowngrade):

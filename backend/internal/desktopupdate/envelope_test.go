@@ -80,6 +80,72 @@ func TestVerifyEnvelopeRejectsUnstableVersionAndShortCommit(t *testing.T) {
 	}
 }
 
+func TestVerifyEnvelopeSchema3PreviewChannels(t *testing.T) {
+	pubB64, priv, err := GenerateTestKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, err := ParsePublicKey(pubB64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	valid := Payload{
+		Schema:       payloadSchemaPreview,
+		Channel:      "nightly",
+		BaseVersion:  "v2.2.5",
+		PublishedAt:  "2026-11-29T18:30:00Z",
+		MinClientVer: "v2.2.5",
+		Version:      "v2.2.5-nightly.20261129.1830.42.1.a1b2c3d",
+		Commit:       strings.Repeat("a", 40),
+		Notes:        "nightly build",
+		Platforms: map[string]PlatformArtifact{
+			"darwin-arm64": {
+				URLs:   []string{"https://updates.luckyapi.com/luckytv/v2.2.5-nightly.20261129.1830.42.1.a1b2c3d/LuckyTV-v2.2.5-nightly.20261129.1830.42.1.a1b2c3d-darwin-arm64.zip"},
+				SHA256: strings.Repeat("ab", 32),
+				Size:   123,
+			},
+		},
+	}
+	raw, err := SignEnvelope(priv, valid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _, err := verifyEnvelope(raw, key)
+	if err != nil {
+		t.Fatalf("verify valid schema 3: %v", err)
+	}
+	if got.Channel != "nightly" || got.Version != valid.Version {
+		t.Fatalf("unexpected schema 3 payload: %+v", got)
+	}
+	invalid := valid
+	invalid.BaseVersion = "v2.2.4"
+	raw, err = SignEnvelope(priv, invalid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := verifyEnvelope(raw, key); err == nil {
+		t.Fatal("expected mismatched baseVersion to fail")
+	}
+	invalid = valid
+	invalid.PublishedAt = "2026-11-29 18:30:00"
+	raw, err = SignEnvelope(priv, invalid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := verifyEnvelope(raw, key); err == nil {
+		t.Fatal("expected invalid publishedAt to fail")
+	}
+	invalid = valid
+	invalid.Channel = "beta"
+	raw, err = SignEnvelope(priv, invalid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := verifyEnvelope(raw, key); err == nil {
+		t.Fatal("expected beta channel to reject nightly version")
+	}
+}
+
 func TestUpdateStateJSONContract(t *testing.T) {
 	data, err := json.Marshal(UpdateState{Status: StatusIdle, CurrentVersion: "v1.5.1"})
 	if err != nil {
@@ -297,11 +363,11 @@ func TestSourceOrderingByMainlandChinaLocaleAndTimezone(t *testing.T) {
 	input := []string{r2URL, cnbURL}
 
 	cases := []struct {
-		name           string
-		locale         string
-		timezone       string
-		wantFirst      string
-		wantSecond     string
+		name       string
+		locale     string
+		timezone   string
+		wantFirst  string
+		wantSecond string
 	}{
 		{"zh-CN locale with UTC timezone", "zh-CN", "UTC", cnbURL, r2URL},
 		{"zh_CN.UTF-8 locale with America/New_York", "zh_CN.UTF-8", "America/New_York", cnbURL, r2URL},

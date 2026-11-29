@@ -13,7 +13,7 @@ beforeAll(async () => {
     directory = mkdtempSync(join(tmpdir(), "luckytv-zip-browser-"));
     const dist = join(directory, "dist");
     // Use the application's bundler, including real lazy-editor assets. Bun.build
-    // resolved this graph differently between local Bun 1.4 and CI Bun 1.3.9.
+    // resolved this graph differently between local Bun 1.4 and CI Bun 1.4.4.
     await build({
         configFile: false, root: resolve(import.meta.dir, ".."), publicDir: false,
         cacheDir: join(directory, "cache"), logLevel: "error",

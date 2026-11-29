@@ -18,7 +18,7 @@ const recoveredAsset = {
 };
 
 beforeAll(async () => {
-    // CI pins Bun 1.3.9, whose build API does not resolve every tsconfig path
+    // CI pins Bun 1.4.4, whose build API does not resolve every tsconfig path
     // alias transitively. Resolve the repository's one alias explicitly.
     const plugins: BunPlugin[] = [{ name: "test-source-alias", setup(builder) {
         builder.onResolve({ filter: /^@\// }, (args) => ({ path: Bun.resolveSync("../src/" + args.path.slice(2), import.meta.dir) }));

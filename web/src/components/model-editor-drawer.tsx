@@ -1,9 +1,9 @@
 import { Tabs } from "antd";
-import { AppModal } from "@/components/ui/product/app-modal";
+import { AppDrawer } from "@/components/ui/product/app-drawer";
 import type { ReactNode } from "react";
-import "./model-editor-modal.css";
+import "./model-editor-drawer.css";
 
-export function ModelEditorModal({
+export function ModelEditorDrawer({
     title,
     subtitle,
     open,
@@ -14,6 +14,7 @@ export function ModelEditorModal({
     items,
     busy = false,
     admin = false,
+    size = "min(960px, 100vw)",
     children,
 }: {
     title: string;
@@ -26,18 +27,19 @@ export function ModelEditorModal({
     items?: Array<{ key: string; label: string; children: ReactNode }>;
     busy?: boolean;
     admin?: boolean;
+    size?: string;
     children?: ReactNode | ((tabs: ReactNode) => ReactNode);
 }) {
     const tabs = items?.length ? <Tabs activeKey={activeKey} onChange={onTabChange} animated={false} items={items.map((item) => ({ ...item, forceRender: true, children: <div className="model-editor-panel">{item.children}</div> }))} /> : null;
     const content = typeof children === "function" ? children(tabs) : children || tabs;
 
     return (
-        <AppModal
+        <AppDrawer
             open={open}
-            centered
-            width={1120}
+            placement="right"
+            size={size}
             destroyOnHidden
-            rootClassName={`${admin ? "admin-modal-root " : ""}model-editor-modal`}
+            rootClassName={`${admin ? "admin-modal-root " : ""}model-editor-drawer`}
             title={
                 <div>
                     {title}
@@ -47,11 +49,12 @@ export function ModelEditorModal({
             mask={{ closable: false }}
             keyboard={!busy}
             closable={!busy}
-            onCancel={onClose}
+            onClose={onClose}
             footer={footer}
-            flush styles={{ body: { minHeight: 0, flex: 1 }, header: { margin: 0 }, footer: { margin: 0 } }}
+            flush
+            styles={{ body: { minHeight: 0, flex: 1 }, header: { margin: 0 }, footer: { margin: 0 } }}
         >
             {content}
-        </AppModal>
+        </AppDrawer>
     );
 }

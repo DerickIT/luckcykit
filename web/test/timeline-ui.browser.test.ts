@@ -11,7 +11,7 @@ beforeAll(async () => {
         define: { "import.meta.env": "{}", "process.env.NODE_ENV": '"production"' },
         plugins: [{ name: "encoder-task-failure-boundaries", setup(build) {
             build.onResolve({ filter: /^(?:@\/lib\/timeline\/timeline-export|@\/services\/api\/(?:task-center|timeline-tasks)|file-saver)$/ }, () => ({ path: import.meta.dir + "/fixtures/timeline-ui-runtime.ts" }));
-            // Resolve remaining source aliases explicitly on the CI-pinned Bun 1.3.9.
+            // Resolve remaining source aliases explicitly on the CI-pinned Bun 1.4.4.
             build.onResolve({ filter: /^@\// }, (args) => ({ path: Bun.resolveSync(resolve(import.meta.dir, "../src", args.path.slice(2)), import.meta.dir) }));
         } }],
     });

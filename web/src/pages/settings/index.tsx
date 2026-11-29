@@ -16,16 +16,15 @@ import { getDesktopAppBinding } from "@/services/desktop-runtime";
 import { PageHeader } from "@/components/layout/workspace-page";
 
 type ConfigSectionKey = "channels" | "models" | "cloud" | "storage" | "diagnostics";
-type PaneSectionKey = Exclude<ConfigSectionKey, "models" | "diagnostics">;
+type PaneSectionKey = Exclude<ConfigSectionKey, "diagnostics">;
 
 export function isConfigSection(value: string | null): value is ConfigSectionKey {
     return value === "channels" || value === "models" || value === "cloud" || value === "storage" || value === "diagnostics";
 }
 
-// Legacy links point at ?section=models; default-model selection lives in the
-// channels pane, so both entry points resolve to the same layout.
+// Legacy section values remain routable; diagnostics stays over model services.
 function paneSection(section: ConfigSectionKey): PaneSectionKey {
-    return section === "models" ? "channels" : section === "diagnostics" ? "channels" : section;
+    return section === "diagnostics" ? "channels" : section;
 }
 
 export default function SettingsPage() {
@@ -79,13 +78,13 @@ export default function SettingsPage() {
         channels: (
             <SettingsPane>
                 <ChannelSettingsPane onOpenDiagnostics={() => selectSection("diagnostics")} />
+            </SettingsPane>
+        ),
+        models: (
+            <SettingsPane>
                 <div className="settings-section model-default-section">
-                    <div className="settings-pane-header">
-                        <div className="min-w-0">
-                            <h2>默认模型</h2>
-                        </div>
-                    </div>
-                    <ModelDefaultGrid config={effectiveConfig} onChange={(key, model) => updateConfig(key, model)} />
+                    <div className="settings-pane-header"><h2>按能力选择默认模型</h2><p>这些选择只影响创作时的初始模型，不会修改服务内已启用的模型。</p></div>
+                    <ModelDefaultGrid config={effectiveConfig} onChange={(key, model) => updateConfig(key, model)} onOpenChannels={() => selectSection("channels")} />
                 </div>
             </SettingsPane>
         ),
@@ -96,7 +95,6 @@ export default function SettingsPage() {
         ),
         storage: (
             <SettingsPane>
-                <PageHeader title="存储设置" />
                 <div className="storage-settings-sections">
                     <StorageSettingsPane />
                     <ReferenceStoragePane />
@@ -110,24 +108,36 @@ export default function SettingsPage() {
             </SettingsPane>
         ),
     };
-    if (requestedSection === "assistant") {
-        return <Navigate to="/skills" replace />;
-    }
 
     return (
         <main className="settings-page app-workspace-page app-user-workspace app-section-page flex h-full min-h-0 flex-col text-foreground">
-                {shouldPromptContinue ? <div className="settings-topbar shrink-0">
-                    <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-                        {shouldPromptContinue ? <>
-                        <Button icon={<ArrowLeft className="size-4" />} onClick={() => navigate(-1)}>返回创作</Button>
-                        <Button type="primary" onClick={finishConfig}>保存并返回</Button>
-                        </> : null}
-                    </div>
-                </div> : null}
             <div className="settings-library-frame flex min-h-0 flex-1 flex-col md:flex-row">
                 <section className="settings-content flex min-h-0 min-w-0 flex-1 flex-col">
                     <div className="app-workspace-scroll app-section-page-content min-h-0 flex-1 overflow-y-auto overscroll-contain">
                         <div className="settings-pane-root mx-auto w-full max-w-none">
+                            <PageHeader
+                                title={activeTab === "cloud" ? "云端模型" : activeTab === "storage" ? "存储设置" : "模型中心"}
+                                description={activeTab === "cloud" ? "云端账号、点数和托管模型与本地模型服务相互独立。" : activeTab === "storage" ? "配置工作区数据、备份和素材的本地存储。" : "管理模型服务、模型目录和创作默认模型。"}
+                                actions={shouldPromptContinue ? <><Button icon={<ArrowLeft className="size-4" />} onClick={() => navigate(-1)}>返回创作</Button><Button type="primary" onClick={finishConfig}>保存并返回</Button></> : undefined}
+                            />
+                            <nav className="settings-model-center-nav" aria-label="设置分区">
+                                {([
+                                    ["channels", "模型服务"],
+                                    ["models", "默认模型"],
+                                    ["cloud", "云端模型"],
+                                    ["storage", "存储"],
+                                ] as const).map(([section, label]) => (
+                                    <button
+                                        key={section}
+                                        type="button"
+                                        className={activeTab === section ? "is-active" : undefined}
+                                        aria-current={activeTab === section ? "page" : undefined}
+                                        onClick={() => selectSection(section)}
+                                    >
+                                        {label}
+                                    </button>
+                                ))}
+                            </nav>
                             {panes[paneSection(activeTab)]}
                         </div>
                     </div>

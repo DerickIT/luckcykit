@@ -1,44 +1,44 @@
-.model-editor-modal .ant-modal-container {
+.model-editor-drawer .ant-drawer-content {
     display: flex;
     flex-direction: column;
-    height: min(880px, calc(100dvh - 48px));
+    height: min(880px, 100dvh);
 }
-.model-editor-modal .ant-modal-header,
-.model-editor-modal .ant-modal-footer {
+.model-editor-drawer .ant-drawer-header,
+.model-editor-drawer .ant-drawer-footer {
     padding: 18px 24px;
     flex-shrink: 0;
 }
-.model-editor-modal .ant-modal-footer {
+.model-editor-drawer .ant-drawer-footer {
     border-top: 1px solid var(--workspace-border);
 }
-.model-editor-modal .ant-modal-body {
+.model-editor-drawer .ant-drawer-body {
     display: flex;
     flex-direction: column;
     overflow: hidden;
 }
-.model-editor-modal .ant-modal-body > .ant-form {
+.model-editor-drawer .ant-drawer-body > .ant-form {
     display: flex;
     flex-direction: column;
     height: 100%;
     min-height: 0;
 }
-.model-editor-modal .ant-tabs {
+.model-editor-drawer .ant-tabs {
     display: flex;
     flex: 1;
     min-height: 0;
 }
-.model-editor-modal .ant-tabs-nav {
+.model-editor-drawer .ant-tabs-nav {
     flex-shrink: 0;
     margin: 0;
     padding-inline: 24px;
 }
-.model-editor-modal .ant-tabs-body-holder {
+.model-editor-drawer .ant-tabs-body-holder {
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
     scrollbar-gutter: stable;
 }
-.model-editor-modal .ant-modal-body > .model-editor-panel {
+.model-editor-drawer .ant-drawer-body > .model-editor-panel {
     flex: 1;
     overflow-y: auto;
     overscroll-behavior: contain;
@@ -90,14 +90,14 @@
     margin-left: auto;
 }
 @media (max-width: 600px) {
-    .model-editor-modal .ant-modal-container {
-        height: calc(100dvh - 24px);
+    .model-editor-drawer .ant-drawer-content {
+        height: 100dvh;
     }
     .model-editor-panel {
         padding: 16px;
     }
-    .model-editor-modal .ant-modal-header,
-    .model-editor-modal .ant-modal-footer {
+    .model-editor-drawer .ant-drawer-header,
+    .model-editor-drawer .ant-drawer-footer {
         padding: 16px;
     }
 }

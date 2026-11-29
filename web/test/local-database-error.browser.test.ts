@@ -8,7 +8,7 @@ let status = 400;
 let submissions = 0;
 
 beforeAll(async () => {
-    // Match the isolated browser harnesses, including Bun 1.3.9 alias resolution.
+    // Match the isolated browser harnesses, including Bun 1.4.4 alias resolution.
     const plugins: BunPlugin[] = [{ name: "test-source-alias", setup(builder) {
         builder.onResolve({ filter: /^@\// }, (args) => ({ path: Bun.resolveSync("../src/" + args.path.slice(2), import.meta.dir) }));
     } }];

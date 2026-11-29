@@ -1,0 +1,301 @@
+name: Nightly desktop
+
+on:
+  schedule:
+    - cron: '30 18 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: desktop-nightly
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  GOTOOLCHAIN: local
+  UPDATER_DOWNLOAD_BASE: https://updates.luckyapi.com/luckytv
+  RELEASE_ENDPOINT: ${{ vars.BEEFTV_R2_ENDPOINT }}
+  RELEASE_BUCKET: luckytv-releases
+  RELEASE_REGION: auto
+  PREVIEW_CHANNEL: nightly
+
+jobs:
+  preflight:
+    name: Validate nightly inputs
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      base_version: ${{ steps.meta.outputs.base_version }}
+      commit: ${{ steps.meta.outputs.commit }}
+      published_at: ${{ steps.meta.outputs.published_at }}
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.BEEFTV_R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.BEEFTV_R2_SECRET_ACCESS_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache: true
+          cache-dependency-path: backend/go.sum
+
+      - name: Validate release tooling and storage conditions
+        env:
+          LUCKYTV_UPDATER_PRIVATE_KEY: ${{ secrets.BEEFTV_PREVIEW_UPDATER_PRIVATE_KEY }}
+          LUCKYTV_UPDATER_PUBLIC_KEY: ${{ vars.BEEFTV_PREVIEW_UPDATER_PUBLIC_KEY }}
+        run: |
+          set -euo pipefail
+          python3 -m py_compile scripts/publish-desktop-preview.py scripts/publish-desktop-r2.py
+          cd backend
+          go test ./cmd/update-release ./internal/desktopupdate
+          go run ./cmd/update-release validate-version --version "$(tr -d '[:space:]' < ../VERSION)"
+          if [[ -z "${RELEASE_ENDPOINT:-}" || -z "${AWS_ACCESS_KEY_ID:-}" || -z "${AWS_SECRET_ACCESS_KEY:-}" ]]; then
+            echo "Missing preview R2 endpoint or credentials."
+            exit 1
+          fi
+          if [[ -z "${LUCKYTV_UPDATER_PRIVATE_KEY:-}" || -z "${LUCKYTV_UPDATER_PUBLIC_KEY:-}" ]]; then
+            echo "Missing preview updater signing secret or public-key variable."
+            exit 1
+          fi
+          printf '%s' "$LUCKYTV_UPDATER_PRIVATE_KEY" > "$RUNNER_TEMP/preview-updater.private"
+          chmod 600 "$RUNNER_TEMP/preview-updater.private"
+          derived="$(go run ./cmd/update-release public-key --private-key "$RUNNER_TEMP/preview-updater.private" | tr -d '\r\n')"
+          expected="$(printf '%s' "$LUCKYTV_UPDATER_PUBLIC_KEY" | tr -d '\r\n')"
+          test "$derived" = "$expected"
+          cd ..
+          python3 scripts/publish-desktop-preview.py check-store \
+            --channel "$PREVIEW_CHANNEL" \
+            --endpoint-url "$RELEASE_ENDPOINT" \
+            --bucket "$RELEASE_BUCKET"
+
+      - name: Compute immutable nightly version
+        id: meta
+        run: |
+          set -euo pipefail
+          base_version="$(tr -d '[:space:]' < VERSION)"
+          if ! [[ "$base_version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "VERSION must remain a stable base version: $base_version"
+            exit 1
+          fi
+          short_sha="${GITHUB_SHA:0:7}"
+          published_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          version="${base_version}-nightly.$(date -u +%Y%m%d.%H%M).${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}.${short_sha}"
+          {
+            echo "version=$version"
+            echo "base_version=$base_version"
+            echo "commit=$GITHUB_SHA"
+            echo "published_at=$published_at"
+          } >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build ${{ matrix.platform }}
+    needs: preflight
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            platform: darwin-arm64
+            wails_platform: darwin/arm64
+          - os: macos-15-intel
+            platform: darwin-amd64
+            wails_platform: darwin/amd64
+          - os: windows-2022
+            platform: windows-amd64
+          - os: ubuntu-24.04
+            platform: linux-amd64
+            wails_platform: linux/amd64
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache: true
+          cache-dependency-path: backend/go.sum
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.13.1'
+
+      - name: Select bundled Node runtime
+        shell: bash
+        run: |
+          node -e 'const fs=require("fs"),p=require("path"); const bin=p.dirname(process.execPath); fs.appendFileSync(process.env.GITHUB_ENV, `LUCKYTV_NODE_RUNTIME=${process.platform==="win32"?bin:p.dirname(bin)}\n`);'
+
+      - name: Build web frontend
+        run: |
+          cd web
+          bun install --frozen-lockfile
+          bun run build
+
+      - name: Install Linux desktop dependencies
+        if: runner.os == 'Linux'
+        run: |
+          bash scripts/configure-ubuntu-apt.sh
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev ffmpeg fonts-noto-cjk xvfb xdotool dbus-x11
+
+      - name: Install MSYS2 UCRT64 GCC
+        id: msys2
+        if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: false
+          release: true
+          path-type: inherit
+          install: mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-binutils
+
+      - name: Build official plugin packages
+        if: runner.os != 'Windows'
+        run: sh plugin-packages/build-packages.sh
+
+      - name: Build macOS or Linux desktop
+        if: runner.os != 'Windows'
+        env:
+          LUCKYTV_SKIP_LOCAL_VERIFY: '1'
+          LUCKYTV_BUILD_VERSION: ${{ needs.preflight.outputs.version }}
+          LUCKYTV_UPDATER_CHANNEL: nightly
+          LUCKYTV_WAILS_PLATFORM: ${{ matrix.wails_platform }}
+          LUCKYTV_UPDATER_PUBLIC_KEY: ${{ vars.BEEFTV_PREVIEW_UPDATER_PUBLIC_KEY }}
+        run: ./scripts/build-luckytv-release.sh
+
+      - name: Build Windows desktop
+        if: runner.os == 'Windows'
+        env:
+          LUCKYTV_BUILD_VERSION: ${{ needs.preflight.outputs.version }}
+          LUCKYTV_UPDATER_CHANNEL: nightly
+          LUCKYTV_UPDATER_PUBLIC_KEY: ${{ vars.BEEFTV_PREVIEW_UPDATER_PUBLIC_KEY }}
+          LUCKYTV_EXTRA_LDFLAGS: -X luckytv/backend/internal/app.depthWindowsManifestPublicKeyBase64=${{ vars.BEEFTV_PREVIEW_UPDATER_PUBLIC_KEY }}
+          CGO_ENABLED: '1'
+        shell: pwsh
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-luckytv-windows-release.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Package nightly updater archive
+        working-directory: backend
+        env:
+          VERSION: ${{ needs.preflight.outputs.version }}
+          PLATFORM: ${{ matrix.platform }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p ../dist
+          input="cmd/desktop/build/bin"
+          if [[ "$PLATFORM" == darwin-* ]]; then input="$input/LuckyTV.app"; fi
+          if [[ "$PLATFORM" == linux-amd64 ]]; then input="$input/LuckyTV-linux"; fi
+          go run ./cmd/update-release package \
+            --platform "$PLATFORM" \
+            --input "$input" \
+            --output "../dist/LuckyTV-${VERSION}-${PLATFORM}.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nightly-desktop-${{ matrix.platform }}
+          path: dist/LuckyTV-${{ needs.preflight.outputs.version }}-${{ matrix.platform }}.zip
+          retention-days: 7
+          if-no-files-found: error
+
+  publish:
+    name: Sign and activate nightly feed
+    needs: [preflight, build]
+    if: ${{ needs.build.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ needs.preflight.outputs.version }}
+      BASE_VERSION: ${{ needs.preflight.outputs.base_version }}
+      COMMIT: ${{ needs.preflight.outputs.commit }}
+      PUBLISHED_AT: ${{ needs.preflight.outputs.published_at }}
+      LUCKYTV_UPDATER_PRIVATE_KEY: ${{ secrets.BEEFTV_PREVIEW_UPDATER_PRIVATE_KEY }}
+      LUCKYTV_UPDATER_PUBLIC_KEY: ${{ vars.BEEFTV_PREVIEW_UPDATER_PUBLIC_KEY }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.BEEFTV_R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.BEEFTV_R2_SECRET_ACCESS_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache: true
+          cache-dependency-path: backend/go.sum
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: nightly-desktop-*
+          merge-multiple: true
+          path: dist
+
+      - name: Validate preview credentials
+        run: |
+          set -euo pipefail
+          test -n "${LUCKYTV_UPDATER_PRIVATE_KEY:-}"
+          test -n "${LUCKYTV_UPDATER_PUBLIC_KEY:-}"
+          test -n "${RELEASE_ENDPOINT:-}"
+
+      - name: Sign and verify nightly manifest
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          printf '%s' "$LUCKYTV_UPDATER_PRIVATE_KEY" > "$RUNNER_TEMP/nightly-updater.private"
+          chmod 600 "$RUNNER_TEMP/nightly-updater.private"
+          go run ./cmd/update-release sign \
+            --schema 3 \
+            --channel nightly \
+            --version "$VERSION" \
+            --base-version "$BASE_VERSION" \
+            --published-at "$PUBLISHED_AT" \
+            --commit "$COMMIT" \
+            --notes "Nightly build from main ($COMMIT)" \
+            --private-key "$RUNNER_TEMP/nightly-updater.private" \
+            --expect-public-key "$LUCKYTV_UPDATER_PUBLIC_KEY" \
+            --download-base "$UPDATER_DOWNLOAD_BASE/nightly" \
+            --require-platforms darwin-arm64,darwin-amd64,windows-amd64,linux-amd64 \
+            --asset "darwin-arm64=../dist/LuckyTV-${VERSION}-darwin-arm64.zip" \
+            --asset "darwin-amd64=../dist/LuckyTV-${VERSION}-darwin-amd64.zip" \
+            --asset "windows-amd64=../dist/LuckyTV-${VERSION}-windows-amd64.zip" \
+            --asset "linux-amd64=../dist/LuckyTV-${VERSION}-linux-amd64.zip" \
+            --output ../dist/desktop-update-nightly.json
+          go run ./cmd/update-release verify \
+            --envelope ../dist/desktop-update-nightly.json \
+            --public-key-text "$LUCKYTV_UPDATER_PUBLIC_KEY"
+
+      - name: Build release verifier
+        working-directory: backend
+        run: go build -o "$RUNNER_TEMP/update-release" ./cmd/update-release
+
+      - name: Stage immutable nightly objects
+        run: |
+          set -euo pipefail
+          python3 scripts/publish-desktop-preview.py stage \
+            --channel nightly \
+            --manifest dist/desktop-update-nightly.json \
+            --assets-dir dist \
+            --verifier "$RUNNER_TEMP/update-release" \
+            --endpoint-url "$RELEASE_ENDPOINT" \
+            --bucket "$RELEASE_BUCKET"
+
+      - name: Activate nightly feed
+        run: |
+          set -euo pipefail
+          python3 scripts/publish-desktop-preview.py activate \
+            --channel nightly \
+            --manifest dist/desktop-update-nightly.json \
+            --verifier "$RUNNER_TEMP/update-release" \
+            --endpoint-url "$RELEASE_ENDPOINT" \
+            --bucket "$RELEASE_BUCKET"

@@ -29,14 +29,14 @@ RUN --mount=type=cache,target=/root/.cache/go-build set -eu; \
     ldflags="-s -w -X luckytv/backend/internal/buildinfo.Version=${version} -X luckytv/backend/internal/buildinfo.Commit=${BUILD_COMMIT} -X luckytv/backend/internal/buildinfo.BuildTime=${BUILD_TIME}"; \
     CGO_ENABLED=1 GOOS=linux go build -trimpath -ldflags="$ldflags" -o /out/infinite-canvas-backend ./cmd/server
 
-FROM oven/bun:1.4.2-alpine AS assistant-build
+FROM oven/bun:1.4.4-alpine AS assistant-build
 
 WORKDIR /src/agent-host
 COPY agent-host/package.json agent-host/bun.lock ./
 RUN --mount=type=cache,target=/root/.bun/install/cache bun install --frozen-lockfile
 COPY agent-host ./
 
-FROM node:24.22.1-alpine
+FROM node:26.13.1-alpine
 
 RUN apk add --no-cache ca-certificates tzdata wget ffmpeg fontconfig font-noto-cjk \
     && addgroup -S app \

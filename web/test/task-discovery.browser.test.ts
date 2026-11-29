@@ -20,7 +20,7 @@ const task = (id: string) => ({
 
 beforeAll(async () => {
     const build = await Bun.build({ entrypoints: [import.meta.dir + "/fixtures/task-discovery-harness.tsx"], target: "browser", define: { "import.meta.env": "{}", "process.env.NODE_ENV": '"production"' },
-        // Bun 1.3.9 does not discover src-only tsconfig aliases from test entrypoints.
+        // Bun 1.4.4 does not discover src-only tsconfig aliases from test entrypoints.
         plugins: [{ name: "source-alias", setup(build) {
             build.onResolve({ filter: /^@\// }, (args) => ({ path: Bun.resolveSync(resolve(import.meta.dir, "../src", args.path.slice(2)), import.meta.dir) }));
         } }],

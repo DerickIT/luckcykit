@@ -245,6 +245,81 @@ func TestCheckRejectsDowngradeEqualWrongPlatformTimeoutAndHash(t *testing.T) {
 	})
 }
 
+func TestEngineRejectsCrossChannelFeeds(t *testing.T) {
+	pub, priv, err := GenerateTestKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	preview := Payload{
+		Schema:      payloadSchemaPreview,
+		Channel:     "beta",
+		BaseVersion: "v2.3.0",
+		PublishedAt: "2026-11-29T18:30:00Z",
+		Version:     "v2.3.0-beta.1",
+		Commit:      strings.Repeat("a", 40),
+		Notes:       "beta build",
+		Platforms: map[string]PlatformArtifact{
+			"darwin-arm64": {
+				URLs:   []string{"https://updates.luckyapi.com/luckytv/beta/v2.3.0-beta.1/LuckyTV-v2.3.0-beta.1-darwin-arm64.zip"},
+				SHA256: strings.Repeat("ab", 32),
+				Size:   123,
+			},
+		},
+	}
+	body, err := SignEnvelope(priv, preview)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write(body)
+	}))
+	t.Cleanup(server.Close)
+	stable := NewWithOptions(Options{
+		CurrentVersion: "v2.2.5",
+		FeedURL:        server.URL,
+		PublicKey:      pub,
+		Platform:       "darwin-arm64",
+		Client:         server.Client(),
+		Channel:        "stable",
+	})
+	if _, err := stable.CheckForUpdate(context.Background()); !errors.Is(err, ErrWrongChannel) {
+		t.Fatalf("stable accepted beta feed: %v", err)
+	}
+	beta := NewWithOptions(Options{
+		CurrentVersion: "v2.2.5-beta.1",
+		FeedURL:        server.URL,
+		PublicKey:      pub,
+		Platform:       "darwin-arm64",
+		Client:         server.Client(),
+		Channel:        "beta",
+	})
+	if _, err := beta.CheckForUpdate(context.Background()); err != nil {
+		t.Fatalf("beta rejected matching beta feed: %v", err)
+	}
+
+	stablePayload := testPayload("v2.3.0", "darwin-arm64", "https://updates.luckyapi.com/luckytv/v2.3.0/LuckyTV-v2.3.0-darwin-arm64.zip", strings.Repeat("ab", 32), 123, "stable")
+	stableBody, err := SignEnvelope(priv, stablePayload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stableServer := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write(stableBody)
+	}))
+	t.Cleanup(stableServer.Close)
+	betaStableFeed := NewWithOptions(Options{
+		CurrentVersion: "v2.2.5-beta.1",
+		FeedURL:        stableServer.URL,
+		PublicKey:      pub,
+		Platform:       "darwin-arm64",
+		Client:         stableServer.Client(),
+		Channel:        "beta",
+	})
+	if _, err := betaStableFeed.CheckForUpdate(context.Background()); !errors.Is(err, ErrWrongChannel) {
+		t.Fatalf("beta accepted stable feed: %v", err)
+	}
+}
+
 func TestConcurrentCallsRejectedAndStatusReadableDuringDownload(t *testing.T) {
 	pub, priv, err := GenerateTestKey()
 	if err != nil {

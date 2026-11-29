@@ -18,6 +18,7 @@ import (
 	"testing"
 
 	"luckytv/backend/internal/editing"
+	"luckytv/backend/internal/mediatools"
 	"luckytv/backend/internal/model"
 )
 
@@ -193,9 +194,12 @@ func TestMediaMeasurementsKeepSourceTime(t *testing.T) {
 }
 
 func TestNativeMediaSilenceIntervalsUseBoundedSourceTime(t *testing.T) {
+	if _, err := mediatools.ResolveFFprobe(); err != nil {
+		t.Skip("native ffprobe unavailable")
+	}
 	bin, err := exec.LookPath("ffmpeg")
 	if err != nil {
-		t.Fatal("real ffmpeg required")
+		t.Skip("native ffmpeg unavailable")
 	}
 	for _, test := range []struct {
 		name, expression string

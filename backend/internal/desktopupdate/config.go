@@ -15,16 +15,22 @@ import (
 var (
 	FeedURL   = ""
 	PublicKey = ""
+	// Channel is injected into release builds. Stable is the default for local
+	// and browser-adjacent binaries so prerelease feeds are never selected by
+	// accident.
+	Channel = "stable"
 )
 
 const (
-	DefaultFeedURL  = "https://updates.luckyapi.com/luckytv/desktop-update-v2.json"
-	LegacyFeedURL   = "https://updates.luckyapi.com/luckytv/desktop-update.json"
-	helperFlag      = "--luckytv-update-helper"
-	appBundleName   = "LuckyTV.app"
-	linuxBundleName = "LuckyTV-linux"
-	windowsExeName  = "LuckyTV.exe"
-	pluginDirName   = "plugin-packages"
+	DefaultFeedURL        = "https://updates.luckyapi.com/luckytv/desktop-update-v2.json"
+	LegacyFeedURL         = "https://updates.luckyapi.com/luckytv/desktop-update.json"
+	DefaultBetaFeedURL    = "https://updates.luckyapi.com/luckytv/desktop-update-beta-v1.json"
+	DefaultNightlyFeedURL = "https://updates.luckyapi.com/luckytv/desktop-update-nightly-v1.json"
+	helperFlag            = "--luckytv-update-helper"
+	appBundleName         = "LuckyTV.app"
+	linuxBundleName       = "LuckyTV-linux"
+	windowsExeName        = "LuckyTV.exe"
+	pluginDirName         = "plugin-packages"
 	// 随包 CLI：外部 Agent 的接入入口，升级包里必须带上，否则升级一次就断了接入。
 	// 它必须待在自己的 cli 目录里：macOS 与 Windows 的文件名都不分大小写，
 	// luckytv 直接放在主程序旁边会和 LuckyTV / LuckyTV.exe 撞成同一个文件。
@@ -34,6 +40,7 @@ const (
 	pluginExtension           = ".luckytv-plugin"
 	payloadSchema             = 1
 	payloadSchemaV2           = 2
+	payloadSchemaPreview      = 3
 	maxFeedBytes              = 1 << 20
 	maxRedirects              = 8
 	maxZipFiles               = 50000

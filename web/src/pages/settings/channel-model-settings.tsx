@@ -3,7 +3,7 @@ import { Alert, App, Button, Popconfirm, Segmented, Tag, Tooltip } from "antd";
 import { ReferenceMediaTransportFields } from "./reference-media-transport-fields";
 import { ChevronRight, FlaskConical, Settings2 } from "lucide-react";
 
-import { ModelEditorModal } from "@/components/model-editor-modal";
+import { ModelEditorDrawer } from "@/components/model-editor-drawer";
 import { ModelProtocolBrowser } from "@/components/model-protocol-browser";
 import { builtinPresetForProtocol } from "@/lib/builtin-service-presets";
 import { testChannelModelConnection } from "@/lib/model-connection-test";
@@ -234,12 +234,12 @@ export function ChannelModelSettings({
                     );
                 })}
             </div>
-            <ModelEditorModal
+            <ModelEditorDrawer
                 open={Boolean(activeModel)}
                 busy={Boolean(testingModel) || detecting}
                 title="编辑模型使用配置"
                 subtitle={activeModel || ""}
-                activeKey={editorTab}
+                size="min(760px, 96vw)"
                 onTabChange={setEditorTab}
                 onClose={() => setActiveModel(null)}
                 footer={
@@ -365,7 +365,7 @@ export function ChannelModelSettings({
                 ] : []}
             >
                 {(tabs) => <>{!testingModel && testResult ? <Alert className="mx-6 mt-4 shrink-0" type={testResult.success ? "success" : "error"} title={testResult.detail} showIcon /> : null}{tabs}</>}
-            </ModelEditorModal>
+            </ModelEditorDrawer>
         </div>
     );
 }

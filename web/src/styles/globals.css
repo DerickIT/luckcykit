@@ -19439,7 +19439,12 @@ html:not(.dark) .creation-home .creation-user-message-copy-wrap { box-shadow: 0 
     color: var(--user-ink-muted);
 }
 
-.app-user-workspace.settings-page .settings-channel,
+.app-user-workspace.settings-page .settings-channel {
+    padding: 16px;
+    border: 1px solid var(--user-border);
+    border-radius: 12px;
+    background: var(--user-surface);
+}
 .app-user-workspace.settings-page .settings-preference-block {
     border: 0;
     border-radius: 0;
@@ -19448,7 +19453,8 @@ html:not(.dark) .creation-home .creation-user-message-copy-wrap { box-shadow: 0 
 
 .app-user-workspace.settings-page .settings-channel:hover,
 .app-user-workspace.settings-page .settings-channel:focus-within {
-    background: color-mix(in srgb, var(--foreground) 4%, transparent);
+    border-color: var(--user-border-strong);
+    background: var(--user-surface-hover);
 }
 
 .app-user-workspace.settings-page .settings-preference-block {

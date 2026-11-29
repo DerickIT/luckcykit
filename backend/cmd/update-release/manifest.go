@@ -11,23 +11,31 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 const (
-	payloadSchema       = 1
-	payloadSchemaV2     = 2
-	defaultFeedURL      = "https://updates.luckyapi.com/luckytv/desktop-update-v2.json"
-	defaultDownloadHost = "https://updates.luckyapi.com/luckytv"
-	defaultDomesticHost = "https://cnb.cool/luckytv-downloads/desktop/-/releases/download"
-	updaterImportPath   = "luckytv/backend/internal/desktopupdate"
+	payloadSchema         = 1
+	payloadSchemaV2       = 2
+	payloadSchemaPreview  = 3
+	defaultFeedURL        = "https://updates.luckyapi.com/luckytv/desktop-update-v2.json"
+	defaultBetaFeedURL    = "https://updates.luckyapi.com/luckytv/desktop-update-beta-v1.json"
+	defaultNightlyFeedURL = "https://updates.luckyapi.com/luckytv/desktop-update-nightly-v1.json"
+	defaultDownloadHost   = "https://updates.luckyapi.com/luckytv"
+	defaultDomesticHost   = "https://cnb.cool/luckytv-downloads/desktop/-/releases/download"
+	updaterImportPath     = "luckytv/backend/internal/desktopupdate"
 )
 
 type payload struct {
-	Schema    int                      `json:"schema"`
-	Version   string                   `json:"version"`
-	Commit    string                   `json:"commit"`
-	Notes     string                   `json:"notes"`
-	Platforms map[string]platformAsset `json:"platforms"`
+	Schema       int                      `json:"schema"`
+	Channel      string                   `json:"channel,omitempty"`
+	BaseVersion  string                   `json:"baseVersion,omitempty"`
+	PublishedAt  string                   `json:"publishedAt,omitempty"`
+	MinClientVer string                   `json:"minClientVersion,omitempty"`
+	Version      string                   `json:"version"`
+	Commit       string                   `json:"commit"`
+	Notes        string                   `json:"notes"`
+	Platforms    map[string]platformAsset `json:"platforms"`
 }
 
 type deltaAsset struct {
@@ -51,9 +59,13 @@ type envelope struct {
 
 func cmdSign(args []string, stdout, stderr io.Writer) error {
 	fs := newFlagSet("sign", stderr)
-	schema := fs.Int("schema", payloadSchema, "manifest schema version (1 for desktop-update.json, 2 for desktop-update-v2.json)")
+	schema := fs.Int("schema", payloadSchema, "manifest schema version (1 stable legacy, 2 stable multi-source, 3 preview)")
+	channel := fs.String("channel", "", "preview channel: beta or nightly (schema 3 only)")
+	baseVersion := fs.String("base-version", "", "stable base version for preview manifests")
+	publishedAt := fs.String("published-at", "", "RFC3339 publication timestamp for preview manifests")
+	minClientVersion := fs.String("min-client-version", "", "optional stable minimum client version for preview manifests")
 	fromEnvelope := fs.String("from-envelope", "", "verified schema-1 desktop-update.json to derive schema-2 metadata from")
-	version := fs.String("version", "", "stable version such as v1.6.0")
+	version := fs.String("version", "", "stable or preview version, depending on --schema")
 	commit := fs.String("commit", "", "full Git SHA of the released commit")
 	notes := fs.String("notes", "", "release notes text")
 	notesFile := fs.String("notes-file", "", "file containing release notes")
@@ -71,14 +83,54 @@ func cmdSign(args []string, stdout, stderr io.Writer) error {
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	if *schema != payloadSchema && *schema != payloadSchemaV2 {
-		return fmt.Errorf("unsupported --schema %d (must be 1 or 2)", *schema)
+	if *schema != payloadSchema && *schema != payloadSchemaV2 && *schema != payloadSchemaPreview {
+		return fmt.Errorf("unsupported --schema %d (must be 1, 2, or 3)", *schema)
 	}
 	if *schema == payloadSchema && strings.TrimSpace(*domesticBase) != "" {
 		return fmt.Errorf("--domestic-download-base requires --schema 2")
 	}
+	if *schema == payloadSchemaPreview && strings.TrimSpace(*domesticBase) != "" {
+		return fmt.Errorf("preview manifests use the R2 download base and do not support domestic mirrors")
+	}
 	if *schema == payloadSchema && len(deltas.values) > 0 {
 		return fmt.Errorf("--delta requires --schema 2")
+	}
+	if *schema != payloadSchemaPreview && (strings.TrimSpace(*channel) != "" || strings.TrimSpace(*baseVersion) != "" || strings.TrimSpace(*publishedAt) != "" || strings.TrimSpace(*minClientVersion) != "") {
+		return fmt.Errorf("preview metadata requires --schema 3")
+	}
+	if *schema == payloadSchemaPreview {
+		if *fromEnvelope != "" {
+			return fmt.Errorf("--from-envelope requires --schema 2")
+		}
+		if len(deltas.values) > 0 {
+			return fmt.Errorf("--delta is not supported for preview manifests")
+		}
+		if *channel != "beta" && *channel != "nightly" {
+			return fmt.Errorf("schema 3 requires --channel beta or nightly")
+		}
+		preview, err := parsePreviewVersion(*channel, *version)
+		if err != nil {
+			return err
+		}
+		base, err := parseStableVersion(*baseVersion)
+		if err != nil {
+			return fmt.Errorf("--base-version: %w", err)
+		}
+		if preview.base.compare(base) != 0 {
+			return fmt.Errorf("--base-version %s does not match preview version base %s", base, preview.base)
+		}
+		published := strings.TrimSpace(*publishedAt)
+		if published == "" {
+			return fmt.Errorf("schema 3 requires --published-at")
+		}
+		if _, err := time.Parse(time.RFC3339, published); err != nil {
+			return fmt.Errorf("--published-at must be RFC3339: %w", err)
+		}
+		if strings.TrimSpace(*minClientVersion) != "" {
+			if _, err := parseStableVersion(*minClientVersion); err != nil {
+				return fmt.Errorf("--min-client-version: %w", err)
+			}
+		}
 	}
 
 	private, err := loadPrivateKey(*privatePath)
@@ -131,33 +183,47 @@ func cmdSign(args []string, stdout, stderr io.Writer) error {
 			Platforms: built,
 		}
 	} else {
-		parsedVersion, err := parseStableVersion(*version)
-		if err != nil {
-			return err
+		versionText := strings.TrimSpace(*version)
+		if *schema == payloadSchemaPreview {
+			if _, err := parsePreviewVersion(*channel, versionText); err != nil {
+				return err
+			}
+		} else {
+			parsedVersion, err := parseStableVersion(versionText)
+			if err != nil {
+				return err
+			}
+			versionText = parsedVersion.String()
 		}
 		commitSHA, err := parseCommitSHA(*commit)
 		if err != nil {
 			return err
 		}
-		noteText, err := resolveNotes(*notes, *notesFile, *changelog, parsedVersion.String())
+		noteText, err := resolveNotes(*notes, *notesFile, *changelog, versionText)
 		if err != nil {
 			return err
 		}
-		built, err := buildPlatformAssets(*schema, parsedVersion.String(), strings.TrimRight(*downloadBase, "/"), strings.TrimRight(strings.TrimSpace(*domesticBase), "/"), assets.values)
+		built, err := buildPlatformAssets(*schema, versionText, strings.TrimRight(*downloadBase, "/"), strings.TrimRight(strings.TrimSpace(*domesticBase), "/"), assets.values)
 		if err != nil {
 			return err
 		}
 		body = payload{
-			Schema:    *schema,
-			Version:   parsedVersion.String(),
-			Commit:    commitSHA,
-			Notes:     noteText,
-			Platforms: built,
+			Schema:       *schema,
+			Channel:      strings.TrimSpace(*channel),
+			BaseVersion:  strings.TrimSpace(*baseVersion),
+			PublishedAt:  strings.TrimSpace(*publishedAt),
+			MinClientVer: strings.TrimSpace(*minClientVersion),
+			Version:      versionText,
+			Commit:       commitSHA,
+			Notes:        noteText,
+			Platforms:    built,
 		}
 	}
 
-	if err := attachDeltaAssets(body.Version, strings.TrimRight(*downloadBase, "/"), strings.TrimRight(strings.TrimSpace(*domesticBase), "/"), body.Platforms, deltas.values); err != nil {
-		return err
+	if *schema != payloadSchemaPreview {
+		if err := attachDeltaAssets(body.Version, strings.TrimRight(*downloadBase, "/"), strings.TrimRight(strings.TrimSpace(*domesticBase), "/"), body.Platforms, deltas.values); err != nil {
+			return err
+		}
 	}
 
 	for _, platform := range required {
@@ -224,9 +290,20 @@ func cmdVerify(args []string, stdout, stderr io.Writer) error {
 func cmdPrintLdflags(args []string, stdout, stderr io.Writer) error {
 	fs := newFlagSet("print-ldflags", stderr)
 	publicInline := fs.String("public-key", "", "base64 32-byte public key")
-	feedURL := fs.String("feed-url", defaultFeedURL, "HTTPS updater feed URL baked into release binaries")
+	channel := fs.String("channel", "", "updater channel: stable, beta, or nightly")
+	feedURL := fs.String("feed-url", "", "HTTPS updater feed URL baked into release binaries")
 	if err := fs.Parse(args); err != nil {
 		return err
+	}
+	channelText := strings.TrimSpace(*channel)
+	if channelText == "" {
+		channelText = strings.TrimSpace(os.Getenv("LUCKYTV_UPDATER_CHANNEL"))
+	}
+	if channelText == "" {
+		channelText = "stable"
+	}
+	if channelText != "stable" && channelText != "beta" && channelText != "nightly" {
+		return fmt.Errorf("unsupported updater channel %q", channelText)
 	}
 	publicText := strings.TrimSpace(*publicInline)
 	if publicText == "" {
@@ -236,18 +313,28 @@ func cmdPrintLdflags(args []string, stdout, stderr io.Writer) error {
 		return fmt.Errorf("print-ldflags: %w; unsigned desktop builds cannot publish an updater feed", err)
 	}
 	feed := strings.TrimSpace(*feedURL)
-	if envFeed := strings.TrimSpace(os.Getenv("LUCKYTV_UPDATER_FEED_URL")); envFeed != "" && feed == defaultFeedURL {
+	defaultFeed := defaultFeedURL
+	switch channelText {
+	case "beta":
+		defaultFeed = defaultBetaFeedURL
+	case "nightly":
+		defaultFeed = defaultNightlyFeedURL
+	}
+	if feed == "" {
+		feed = defaultFeed
+	}
+	if envFeed := strings.TrimSpace(os.Getenv("LUCKYTV_UPDATER_FEED_URL")); envFeed != "" && feed == defaultFeed {
 		feed = envFeed
 	}
 	if !strings.HasPrefix(feed, "https://") {
 		return fmt.Errorf("feed URL must be HTTPS")
 	}
-	fmt.Fprintln(stdout, formatLdflags(feed, publicText))
+	fmt.Fprintln(stdout, formatLdflags(feed, publicText, channelText))
 	return nil
 }
 
-func formatLdflags(feedURL, publicKey string) string {
-	return fmt.Sprintf("-X %s.FeedURL=%s -X %s.PublicKey=%s", updaterImportPath, feedURL, updaterImportPath, publicKey)
+func formatLdflags(feedURL, publicKey, channel string) string {
+	return fmt.Sprintf("-X %s.FeedURL=%s -X %s.PublicKey=%s -X %s.Channel=%s", updaterImportPath, feedURL, updaterImportPath, publicKey, updaterImportPath, channel)
 }
 
 func verifyEnvelopeFile(path string, public ed25519.PublicKey) (payload, error) {
@@ -290,12 +377,37 @@ func verifyEnvelope(data []byte, public ed25519.PublicKey) (payload, error) {
 	if err := decodeJSONStrict(payloadBytes, &body); err != nil {
 		return payload{}, fmt.Errorf("payload JSON: %w", err)
 	}
-	if body.Schema != payloadSchema && body.Schema != payloadSchemaV2 {
+	if body.Schema != payloadSchema && body.Schema != payloadSchemaV2 && body.Schema != payloadSchemaPreview {
 		return payload{}, fmt.Errorf("unsupported updater payload schema %d", body.Schema)
 	}
-	targetVer, err := parseStableVersion(body.Version)
-	if err != nil {
-		return payload{}, err
+	var targetVer stableVersion
+	if body.Schema == payloadSchemaPreview {
+		if body.Channel != "beta" && body.Channel != "nightly" {
+			return payload{}, fmt.Errorf("preview payload requires beta or nightly channel")
+		}
+		if _, err := parsePreviewVersion(body.Channel, body.Version); err != nil {
+			return payload{}, err
+		}
+		if _, err := parseStableVersion(body.BaseVersion); err != nil {
+			return payload{}, fmt.Errorf("base version: %w", err)
+		}
+		if body.PublishedAt == "" {
+			return payload{}, fmt.Errorf("publishedAt is required")
+		}
+		if _, err := time.Parse(time.RFC3339, body.PublishedAt); err != nil {
+			return payload{}, fmt.Errorf("publishedAt must be RFC3339: %w", err)
+		}
+		if body.MinClientVer != "" {
+			if _, err := parseStableVersion(body.MinClientVer); err != nil {
+				return payload{}, fmt.Errorf("minClientVersion: %w", err)
+			}
+		}
+	} else {
+		parsed, err := parseStableVersion(body.Version)
+		if err != nil {
+			return payload{}, err
+		}
+		targetVer = parsed
 	}
 	if _, err := parseCommitSHA(body.Commit); err != nil {
 		return payload{}, err
@@ -314,6 +426,13 @@ func verifyEnvelope(data []byte, public ed25519.PublicKey) (payload, error) {
 		case payloadSchema:
 			if len(asset.URLs) > 0 || len(asset.Deltas) > 0 || !strings.HasPrefix(asset.URL, "https://") {
 				return payload{}, fmt.Errorf("platform %s schema-1 url must be HTTPS without urls or deltas", platform)
+			}
+		case payloadSchemaPreview:
+			if strings.TrimSpace(asset.URL) != "" || len(asset.URLs) == 0 || len(asset.Deltas) > 0 {
+				return payload{}, fmt.Errorf("platform %s schema-3 requires urls without legacy url or deltas", platform)
+			}
+			if err := validateSchema2URLList(platform, asset.URLs); err != nil {
+				return payload{}, err
 			}
 		case payloadSchemaV2:
 			if strings.TrimSpace(asset.URL) != "" || len(asset.URLs) == 0 {
@@ -491,7 +610,7 @@ func buildPlatformAssets(schema int, version, downloadBase, domesticBase string,
 		if filepath.Base(path) != name {
 			return nil, fmt.Errorf("%s artifact must be named %s", platform, name)
 		}
-		if schema == payloadSchemaV2 {
+		if schema == payloadSchemaV2 || schema == payloadSchemaPreview {
 			urls, err := buildSchema2URLs(version, name, downloadBase, domesticBase)
 			if err != nil {
 				return nil, fmt.Errorf("%s: %w", platform, err)

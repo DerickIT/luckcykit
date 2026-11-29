@@ -37,12 +37,12 @@ type AssistantRow = {
 };
 
 const rows: Array<CapabilityRow | AssistantRow> = [
+    { kind: "capability", id: "text", capability: "text", modelKey: "textModel", title: "默认文本模型", icon: MessageSquareText },
     { kind: "capability", id: "image", capability: "image", modelKey: "imageModel", title: "默认生图模型", icon: Image },
     { kind: "capability", id: "video", capability: "video", modelKey: "videoModel", title: "默认视频模型", icon: Film },
-    { kind: "capability", id: "text", capability: "text", modelKey: "textModel", title: "默认文本模型", icon: MessageSquareText },
+    { kind: "capability", id: "audio", capability: "audio", modelKey: "audioModel", title: "默认音频模型", icon: AudioLines },
     { kind: "assistant", id: "assistant", modelKey: "assistantModel", title: "助手模型", icon: Bot },
     { kind: "media-review", id: "multimodal", modelKey: "mediaReviewModel", title: "默认多模态模型", icon: ScanEye },
-    { kind: "capability", id: "audio", capability: "audio", modelKey: "audioModel", title: "默认音频模型", icon: AudioLines },
 ];
 
 export function ModelDefaultGrid({ config, onChange, onOpenChannels }: { config: AiConfig; onChange: (key: DefaultModelKey, model: string) => void; onOpenChannels?: () => void }) {
@@ -78,7 +78,7 @@ export function ModelDefaultGrid({ config, onChange, onOpenChannels }: { config:
                 const Icon = row.icon;
                 const snapshot: ModelPickerSnapshot = { pickerId: row.id, title: row.title, optionCount: options.length, hasValue: value !== undefined && value !== "", unavailable, disabled: !options.length, buildMs: performance.now() - buildStartedAt };
                 return (
-                    <section key={row.id} className="model-default-setting-row" aria-labelledby={`default-${row.id}-title`}>
+                    <section key={row.id} className="model-default-setting-row" data-secondary={row.kind !== "capability" ? "true" : undefined} aria-labelledby={`default-${row.id}-title`}>
                         <div className="model-default-setting-label">
                             <Icon className="size-4 shrink-0 text-foreground/50" />
                             <h3 id={`default-${row.id}-title`}>{row.title}</h3>

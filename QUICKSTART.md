@@ -14,7 +14,7 @@ LuckyTV 桌面版是无需登录的本地优先工作区。项目、画布、素
 
 ## 构建桌面版
 
-环境要求：Go 1.27.4（以 `backend/go.mod` 为准）、Bun，以及 Wails 所需的系统组件。
+环境要求：Go 1.27.4 或更新版本（以 `backend/go.mod` 为准）、Bun 1.4.4、Node.js 26.13.1（用于打包内置 Agent Host），以及 Wails 所需的系统组件。
 
 在仓库根目录执行：
 

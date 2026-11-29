@@ -2,7 +2,6 @@ import { Alert, App, Button, Card, Form, Input, List, Spin, Tag } from "antd";
 import { LogIn, LogOut, QrCode, RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
 
-import { PageHeader } from "@/components/layout/workspace-page";
 import { useCloudSessionStore } from "@/stores/use-cloud-session-store";
 
 const CAPABILITY_LABELS: Record<string, string> = { text: "文本", image: "图片", video: "视频", audio: "音频" };
@@ -100,7 +99,6 @@ export function CloudModelsPane() {
 
     return (
         <div className="settings-pane">
-            <PageHeader title="云端模型" description="登录独立 LuckyTV 云服务，使用托管文本模型。云端账号、点数和本地模型渠道相互独立。" />
             {error ? <Alert className="mb-4" type="error" showIcon message={error} /> : null}
             {!token ? (
                 <Card className="settings-section" title="云端登录" extra={<LogIn className="size-4" />}>

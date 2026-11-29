@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 
-export const NODE_VERSION = '24.22.1';
+export const NODE_VERSION = '26.13.1';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const targets = { 'darwin/arm64': ['darwin', 'arm64'], 'darwin/amd64': ['darwin', 'x64'], 'windows/amd64': ['win32', 'x64'], 'linux/amd64': ['linux', 'x64'] };
 const runtimeModules = ['session-identity.mjs', 'canvas-turn.mjs', 'request-budget.mjs', 'durable-request-budget.mjs',
@@ -17,7 +17,6 @@ function run(command, args, cwd) {
   if (result.error || result.status !== 0) throw new Error(`${command} failed: ${result.error?.message || result.stderr || result.stdout}`);
   return result.stdout.trim();
 }
-
 export function verifyRuntime(runtime, target) {
   if (!runtime) throw new Error('LUCKYTV_NODE_RUNTIME is required; release builds cannot use global Node');
   const expected = targets[target];

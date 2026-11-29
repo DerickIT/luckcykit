@@ -28,9 +28,14 @@ if [[ ! -f "$ROOT_DIR/VERSION" ]]; then
   exit 1
 fi
 
-VERSION_VALUE="$(tr -d '[:space:]' < "$ROOT_DIR/VERSION")"
+VERSION_VALUE="${LUCKYTV_BUILD_VERSION:-$(tr -d '[:space:]' < "$ROOT_DIR/VERSION")}"
 if [[ ! "$VERSION_VALUE" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
   echo "Invalid VERSION: $VERSION_VALUE" >&2
+  exit 1
+fi
+WAILS_VERSION_VALUE="${VERSION_VALUE%%-*}"
+if [[ ! "$WAILS_VERSION_VALUE" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  echo "Invalid Wails base version: $WAILS_VERSION_VALUE" >&2
   exit 1
 fi
 
@@ -53,6 +58,7 @@ fi
 COMMIT_VALUE="$(git -C "$ROOT_DIR" rev-parse --short HEAD 2>/dev/null || echo unknown)"
 BUILD_TIME_VALUE="${CANVAS_BUILD_TIME:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}"
 export CANVAS_BUILD_VERSION="$VERSION_VALUE"
+export LUCKYTV_UPDATER_CHANNEL="${LUCKYTV_UPDATER_CHANNEL:-stable}"
 export LUCKYTV_DIST_PLATFORM="${AGENT_TARGET/\//-}"
 export GOTOOLCHAIN="${GOTOOLCHAIN:-local}"
 
@@ -127,7 +133,7 @@ cp -R "$WEB_DIST/." "$DESKTOP_DIR/frontend/dist/"
 # GOFLAGS is overridden by the -ldflags Wake emits itself.
 MANIFEST="$ROOT_DIR/backend/wails.yaml"
 bun "$ROOT_DIR/scripts/wails-manifest-patch.mjs" --manifest "$MANIFEST" \
-  --version "$VERSION_VALUE" --ldflags "$LDFLAGS"
+  --version "$WAILS_VERSION_VALUE" --ldflags "$LDFLAGS"
 restore_manifest() {
   bun "$ROOT_DIR/scripts/wails-manifest-patch.mjs" --manifest "$MANIFEST" --restore || true
 }

@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/url"
 	"strings"
+	"time"
 )
 
 type Envelope struct {
@@ -17,11 +18,15 @@ type Envelope struct {
 }
 
 type Payload struct {
-	Schema    int                         `json:"schema"`
-	Version   string                      `json:"version"`
-	Commit    string                      `json:"commit"`
-	Notes     string                      `json:"notes"`
-	Platforms map[string]PlatformArtifact `json:"platforms"`
+	Schema       int                         `json:"schema"`
+	Channel      string                      `json:"channel,omitempty"`
+	BaseVersion  string                      `json:"baseVersion,omitempty"`
+	PublishedAt  string                      `json:"publishedAt,omitempty"`
+	MinClientVer string                      `json:"minClientVersion,omitempty"`
+	Version      string                      `json:"version"`
+	Commit       string                      `json:"commit"`
+	Notes        string                      `json:"notes"`
+	Platforms    map[string]PlatformArtifact `json:"platforms"`
 }
 
 type DeltaArtifact struct {
@@ -133,10 +138,36 @@ func verifyEnvelope(raw []byte, key ed25519.PublicKey) (Payload, []byte, error) 
 }
 
 func validatePayload(payload Payload) error {
-	if payload.Schema != payloadSchema && payload.Schema != payloadSchemaV2 {
+	if payload.Schema != payloadSchema && payload.Schema != payloadSchemaV2 && payload.Schema != payloadSchemaPreview {
 		return ErrInvalidSignature
 	}
-	if _, err := parseStableVersion(payload.Version); err != nil {
+	if payload.Schema == payloadSchemaPreview {
+		if payload.Channel != "beta" && payload.Channel != "nightly" {
+			return ErrInvalidSignature
+		}
+		if _, err := parsePreviewVersion(payload.Channel, payload.Version); err != nil {
+			return fmt.Errorf("更新版本号无效")
+		}
+		baseVersion, err := parseStableVersion(payload.BaseVersion)
+		if err != nil {
+			return fmt.Errorf("更新基线版本号无效")
+		}
+		previewVersion, err := parsePreviewVersion(payload.Channel, payload.Version)
+		if err != nil || compareTriple(previewVersion.base, baseVersion) != 0 {
+			return fmt.Errorf("更新基线版本号与预览版本不匹配")
+		}
+		if payload.MinClientVer != "" {
+			if _, err := parseStableVersion(payload.MinClientVer); err != nil {
+				return fmt.Errorf("最低客户端版本号无效")
+			}
+		}
+		if payload.PublishedAt == "" {
+			return fmt.Errorf("更新发布时间缺失")
+		}
+		if _, err := time.Parse(time.RFC3339, payload.PublishedAt); err != nil {
+			return fmt.Errorf("更新发布时间无效")
+		}
+	} else if _, err := parseStableVersion(payload.Version); err != nil {
 		return fmt.Errorf("更新版本号无效")
 	}
 	if !gitSHA.MatchString(strings.TrimSpace(payload.Commit)) {
@@ -167,6 +198,13 @@ func knownPlatform(platform string) bool {
 
 func validateArtifactForSchema(artifact PlatformArtifact, schema int, targetVersion string) error {
 	switch schema {
+	case payloadSchemaPreview:
+		if strings.TrimSpace(artifact.URL) != "" || len(artifact.URLs) == 0 || len(artifact.Deltas) > 0 {
+			return fmt.Errorf("更新包地址无效")
+		}
+		if err := validateURLList(artifact.URLs, true); err != nil {
+			return err
+		}
 	case payloadSchema:
 		if len(artifact.URLs) > 0 || len(artifact.Deltas) > 0 || strings.TrimSpace(artifact.URL) == "" {
 			return fmt.Errorf("更新包地址无效")

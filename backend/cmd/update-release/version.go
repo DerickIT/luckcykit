@@ -9,11 +9,23 @@ import (
 )
 
 var stableVersionPattern = regexp.MustCompile(`^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`)
+var betaVersionPattern = regexp.MustCompile(`^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-beta\.([1-9][0-9]*)$`)
+var nightlyVersionPattern = regexp.MustCompile(`^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-nightly\.([0-9]{8})\.([0-9]{4})\.([1-9][0-9]*)\.([1-9][0-9]*)\.([0-9a-fA-F]{7})$`)
 
 type stableVersion struct {
 	major int
 	minor int
 	patch int
+}
+
+type previewVersion struct {
+	base     stableVersion
+	sequence int
+	date     int
+	time     int
+	run      int
+	attempt  int
+	sha      string
 }
 
 func cmdValidateVersion(args []string, stdout, stderr io.Writer) error {
@@ -46,14 +58,47 @@ func cmdValidateVersion(args []string, stdout, stderr io.Writer) error {
 
 func parseStableVersion(text string) (stableVersion, error) {
 	text = strings.TrimSpace(text)
-	if !stableVersionPattern.MatchString(text) {
+	match := stableVersionPattern.FindStringSubmatch(text)
+	if match == nil {
 		return stableVersion{}, fmt.Errorf("VERSION %q is not a stable vMAJOR.MINOR.PATCH tag; updater releases reject prerelease labels and raw commit SHAs", text)
 	}
-	parts := strings.Split(text[1:], ".")
-	major, _ := strconv.Atoi(parts[0])
-	minor, _ := strconv.Atoi(parts[1])
-	patch, _ := strconv.Atoi(parts[2])
-	return stableVersion{major: major, minor: minor, patch: patch}, nil
+	return stableVersion{major: atoi(match[1]), minor: atoi(match[2]), patch: atoi(match[3])}, nil
+}
+
+func parsePreviewVersion(channel, text string) (previewVersion, error) {
+	text = strings.TrimSpace(text)
+	var match []string
+	switch channel {
+	case "beta":
+		match = betaVersionPattern.FindStringSubmatch(text)
+	case "nightly":
+		match = nightlyVersionPattern.FindStringSubmatch(text)
+	default:
+		return previewVersion{}, fmt.Errorf("unsupported preview channel %q", channel)
+	}
+	if match == nil {
+		return previewVersion{}, fmt.Errorf("version %q is invalid for %s channel", text, channel)
+	}
+	base, err := parseStableVersion("v" + match[1] + "." + match[2] + "." + match[3])
+	if err != nil {
+		return previewVersion{}, err
+	}
+	parsed := previewVersion{base: base}
+	if channel == "beta" {
+		parsed.sequence = atoi(match[4])
+	} else {
+		parsed.date = atoi(match[4])
+		parsed.time = atoi(match[5])
+		parsed.run = atoi(match[6])
+		parsed.attempt = atoi(match[7])
+		parsed.sha = strings.ToLower(match[8])
+	}
+	return parsed, nil
+}
+
+func atoi(value string) int {
+	parsed, _ := strconv.Atoi(value)
+	return parsed
 }
 
 func (v stableVersion) String() string {

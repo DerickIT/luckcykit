@@ -1,11 +1,10 @@
 import { Alert, App, Button, Form, Input, Popconfirm, Segmented, Select } from "antd";
-import { Bug, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { Bug, Pencil, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
-import { ModelEditorModal } from "@/components/model-editor-modal";
+import { ModelEditorDrawer } from "@/components/model-editor-drawer";
 import { ChannelHeadersEditor, validateChannelHeaders } from "@/components/channel-headers-editor";
 import { WorkspaceState } from "@/components/layout/workspace-state";
-import { PageHeader } from "@/components/layout/workspace-page";
 import { applyFetchedChannelModelCatalog } from "@/lib/channel-model-catalog";
 import { cleanChannelBaseUrl, isRawChannelBaseUrl, normalizeChannelBaseUrl } from "@/lib/channel-url";
 import { ensureModelProfilesWithUiDefaults } from "@/lib/model-protocols";
@@ -50,6 +49,8 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels }: Channel
     const [newChannelId, setNewChannelId] = useState<string | null>(null);
     const [serviceEditor, setServiceEditor] = useState<ModelChannel | null | undefined>(undefined);
     const [pluginServiceIds, setPluginServiceIds] = useState<ReadonlySet<string>>(() => new Set());
+    const [channelQuery, setChannelQuery] = useState("");
+    const [channelFilter, setChannelFilter] = useState<"all" | "attention">("all");
     const { connection: luckyConnection, busy: luckyBusy, catalogSyncFailed, connect, cancel, disconnect, retryCatalog, openAccount } = useLuckyTVConnection();
     const requests = useRef(createChannelCatalogRequests());
     const deleting = useRef(new Set<string>());
@@ -61,6 +62,14 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels }: Channel
     };
 
     const userChannels = config.channels.filter((channel) => channel.scope !== "system");
+    const readyChannelCount = userChannels.filter(isChannelReady).length;
+    const selectedModelCount = userChannels.reduce((total, channel) => total + channel.models.length, 0);
+    const needsAttentionCount = userChannels.length - readyChannelCount;
+    const normalizedChannelQuery = channelQuery.trim().toLowerCase();
+    const visibleChannels = userChannels.filter((channel) => {
+        const matchesQuery = !normalizedChannelQuery || `${channel.name} ${channel.baseUrl} ${channel.interfaceType || ""} ${channelProtocolLabel(channel)}`.toLowerCase().includes(normalizedChannelQuery);
+        return matchesQuery && (channelFilter === "all" || !isChannelReady(channel));
+    });
     useEffect(() => {
         let cancelled = false;
         void fetchPluginProviderCatalog("user.custom-channel")
@@ -272,29 +281,33 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels }: Channel
     return (
         <Form layout="vertical" requiredMark={false}>
             {Object.entries(deleteFailures).map(([id, detail]) => <Alert key={id} type="error" showIcon title={detail} action={<Button onClick={() => void deleteChannel(id)}>重试删除</Button>} />)}
-            <PageHeader
-                title={localMode ? "本地模型渠道" : "个人渠道"}
-                actions={(
-                    <div className="settings-pane-header-actions flex w-full gap-2 sm:w-auto sm:shrink-0">
-                    {onOpenDiagnostics ? <Button className="h-10 flex-1 sm:h-8 sm:flex-none" icon={<Bug className="size-4" />} onClick={onOpenDiagnostics}>问题诊断</Button> : null}
-                    <Button className="h-10 flex-1 sm:h-8 sm:flex-none" icon={<RefreshCw className="size-4" />} loading={loadingChannelIds.includes("all")} disabled={loadingChannelIds.some((id) => id !== "all") || !userChannels.some(channel => !isTopazUpscaleChannel(channel))} onClick={() => void refreshAllModels()}>
-                        拉取全部渠道模型
-                    </Button>
-                    <Button type="primary" className="h-10 flex-1 sm:h-8 sm:flex-none" icon={<Plus className="size-4" />} onClick={addChannel}>
-                        添加模型服务
-                    </Button>
-                    </div>
-                )}
-            />
+            <div className="settings-model-toolbar">
+                {onOpenDiagnostics ? <Button icon={<Bug className="size-4" />} onClick={onOpenDiagnostics}>问题诊断</Button> : null}
+                <Button icon={<RefreshCw className="size-4" />} loading={loadingChannelIds.includes("all")} disabled={loadingChannelIds.some((id) => id !== "all") || !userChannels.some((channel) => !isTopazUpscaleChannel(channel))} onClick={() => void refreshAllModels()}>
+                    拉取全部渠道模型
+                </Button>
+                <Button type="primary" icon={<Plus className="size-4" />} onClick={addChannel}>添加模型服务</Button>
+            </div>
+            <div className="settings-model-summary" aria-label="模型服务概况">
+                <div><strong>{userChannels.length}</strong><span>个服务</span></div>
+                <div><strong>{selectedModelCount}</strong><span>个已配置模型</span></div>
+                <div data-attention={needsAttentionCount > 0 ? "true" : undefined}><strong>{needsAttentionCount}</strong><span>个需要检查</span></div>
+            </div>
+            {userChannels.length > 0 ? <div className="settings-model-list-toolbar">
+                <Input aria-label="搜索模型服务" prefix={<Search className="size-4" />} placeholder="搜索服务名称、地址或协议" value={channelQuery} onChange={(event) => setChannelQuery(event.target.value)} allowClear />
+                <Select aria-label="模型服务状态筛选" value={channelFilter} onChange={setChannelFilter} options={[{ value: "all", label: "全部服务" }, { value: "attention", label: "需要检查" }]} />
+                <span>{visibleChannels.length} 个服务</span>
+            </div> : null}
             {userChannels.length ? (
                 <div className="settings-channel-list space-y-2">
-                    {userChannels.map((channel) => {
+                    {visibleChannels.length === 0 ? <div className="settings-model-empty">没有匹配的模型服务。</div> : null}
+                    {visibleChannels.map((channel) => {
                         const editing = editingChannelId === channel.id;
                         const builtinLuckyTV = isBuiltinLuckyTVChannel(channel);
                         const topazUpscale = isTopazUpscaleChannel(channel);
                         const pluginChannel = Boolean(channel.interfaceType && pluginServiceIds.has(channel.interfaceType));
                         return (
-                            <section key={channel.id} data-onboarding={builtinLuckyTV ? "official-channel" : undefined} aria-labelledby={`channel-${channel.id}-title`} className="settings-channel p-2.5 sm:p-3">
+                            <section key={channel.id} data-onboarding={builtinLuckyTV ? "official-channel" : undefined} aria-labelledby={`channel-${channel.id}-title`} className="settings-channel">
                                 <div className="mb-2.5 flex flex-wrap items-start justify-between gap-2.5">
                                     <div className="min-w-0 flex-1 basis-52">
                                         <h3 id={`channel-${channel.id}-title`} className="flex items-center gap-2 text-sm font-semibold">
@@ -368,7 +381,7 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels }: Channel
                                     </div>
                                 </div>
                                 {editing && (
-                                    <ModelEditorModal
+                                    <ModelEditorDrawer
                                         open
                                         title={channel.id === newChannelId ? "新增自定义渠道" : "编辑自定义渠道"}
                                         subtitle={channel.name}
@@ -480,7 +493,7 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels }: Channel
                                                 <ChannelModelSettings channel={channel} onChange={(modelProfiles) => updateChannel(channel.id, { modelProfiles })} />
                                             </section>
                                         </div>
-                                    </ModelEditorModal>
+                                    </ModelEditorDrawer>
                                 )}
                             </section>
                         );

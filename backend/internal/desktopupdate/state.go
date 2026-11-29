@@ -39,6 +39,7 @@ var (
 	ErrInvalidSignature   = errors.New("更新信息无法验证")
 	ErrTampered           = errors.New("更新文件损坏或被篡改")
 	ErrWrongPlatform      = errors.New("没有适合当前系统的更新包")
+	ErrWrongChannel       = errors.New("更新通道与当前应用不匹配")
 	ErrUnsupported        = errors.New("当前系统不支持自动更新")
 	ErrNoDowngrade        = errors.New("更新源版本不是更新的版本")
 	ErrTimeout            = errors.New("网络长时间没有响应")
