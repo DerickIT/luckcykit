@@ -22,11 +22,11 @@ permissions:
 
 env:
   GOTOOLCHAIN: local
-  CANONICAL_RELEASE_REPOSITORY: ${{ vars.BEEFTV_RELEASE_REPOSITORY || 'glanderness/LuckyTV' }}
-  DEPTH_RUNTIME_REPOSITORY: ${{ vars.BEEFTV_DEPTH_RUNTIME_REPOSITORY || 'glanderness/LuckyTV' }}
+  CANONICAL_RELEASE_REPOSITORY: ${{ vars.LUCKYTV_RELEASE_REPOSITORY || github.repository }}
+  DEPTH_RUNTIME_REPOSITORY: ${{ vars.LUCKYTV_DEPTH_RUNTIME_REPOSITORY || github.repository }}
   LUCKYTV_UPDATER_FEED_URL: https://updates.luckyapi.com/luckytv/desktop-update-v2.json
   UPDATER_DOWNLOAD_BASE: https://updates.luckyapi.com/luckytv
-  RELEASE_ENDPOINT: ${{ vars.BEEFTV_R2_ENDPOINT }}
+  RELEASE_ENDPOINT: ${{ vars.LUCKYTV_R2_ENDPOINT }}
   RELEASE_REGION: auto
   RELEASE_BUCKET: luckytv-releases
   LEGACY_COS_ENDPOINT: https://cos.ap-guangzhou.myqcloud.com
@@ -55,12 +55,12 @@ jobs:
             exit 1
           fi
           if [[ "$CANONICAL_RELEASE_REPOSITORY" != */* || "$DEPTH_RUNTIME_REPOSITORY" != */* ]]; then
-            echo "BEEFTV_RELEASE_REPOSITORY and BEEFTV_DEPTH_RUNTIME_REPOSITORY must be owner/repository."
+            echo "LUCKYTV_RELEASE_REPOSITORY and LUCKYTV_DEPTH_RUNTIME_REPOSITORY must be owner/repository."
             exit 1
           fi
           if [[ "$GITHUB_REPOSITORY" != "$CANONICAL_RELEASE_REPOSITORY" ]]; then
             echo "This workflow publishes production updater assets for $CANONICAL_RELEASE_REPOSITORY only."
-            echo "Set repository variable BEEFTV_RELEASE_REPOSITORY explicitly for a different production repository."
+            echo "Set repository variable LUCKYTV_RELEASE_REPOSITORY explicitly for a different production repository."
             exit 1
           fi
 
@@ -80,15 +80,15 @@ jobs:
 
       - name: Require updater keys
         env:
-          LUCKYTV_CNB_TRIGGER_TOKEN: ${{ secrets.BEEFTV_CNB_TRIGGER_TOKEN }}
-          LUCKYTV_UPDATER_PRIVATE_KEY: ${{ secrets.BEEFTV_UPDATER_PRIVATE_KEY }}
-          LUCKYTV_UPDATER_PUBLIC_KEY: ${{ vars.BEEFTV_UPDATER_PUBLIC_KEY }}
-          AWS_ACCESS_KEY_ID: ${{ secrets.BEEFTV_R2_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.BEEFTV_R2_SECRET_ACCESS_KEY }}
+          LUCKYTV_CNB_TRIGGER_TOKEN: ${{ secrets.LUCKYTV_CNB_TRIGGER_TOKEN }}
+          LUCKYTV_UPDATER_PRIVATE_KEY: ${{ secrets.LUCKYTV_UPDATER_PRIVATE_KEY }}
+          LUCKYTV_UPDATER_PUBLIC_KEY: ${{ vars.LUCKYTV_UPDATER_PUBLIC_KEY }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.LUCKYTV_R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.LUCKYTV_R2_SECRET_ACCESS_KEY }}
         run: |
           set -euo pipefail
           if [[ -z "${LUCKYTV_CNB_TRIGGER_TOKEN:-}" ]]; then
-            echo "Missing GitHub Actions secret BEEFTV_CNB_TRIGGER_TOKEN for the default CNB mirror step."
+            echo "Missing GitHub Actions secret LUCKYTV_CNB_TRIGGER_TOKEN for the default CNB mirror step."
             exit 1
           fi
           if [[ -z "$RELEASE_ENDPOINT" || -z "$AWS_ACCESS_KEY_ID" || -z "$AWS_SECRET_ACCESS_KEY" ]]; then
@@ -99,7 +99,7 @@ jobs:
             --endpoint-url "$RELEASE_ENDPOINT" --region "$RELEASE_REGION" \
             --bucket "$RELEASE_BUCKET" --public-base "$UPDATER_DOWNLOAD_BASE"
           if [[ -z "${LUCKYTV_UPDATER_PRIVATE_KEY:-}" ]]; then
-            echo "Missing GitHub Actions secret BEEFTV_UPDATER_PRIVATE_KEY."
+            echo "Missing GitHub Actions secret LUCKYTV_UPDATER_PRIVATE_KEY."
             echo "It must be standard base64 of a 64-byte Ed25519 private key."
             echo "Generate a keypair locally with:"
             echo "  cd backend && go run ./cmd/update-release gen-key --private-key /path/to/luckytv-updater.private --public-key /path/to/luckytv-updater.public"
@@ -108,7 +108,7 @@ jobs:
             exit 1
           fi
           if [[ -z "${LUCKYTV_UPDATER_PUBLIC_KEY:-}" ]]; then
-            echo "Missing GitHub Actions variable BEEFTV_UPDATER_PUBLIC_KEY."
+            echo "Missing GitHub Actions variable LUCKYTV_UPDATER_PUBLIC_KEY."
             echo "It must be standard base64 of the matching 32-byte Ed25519 public key."
             echo "Unsigned automatic updates are not published."
             exit 1
@@ -116,8 +116,8 @@ jobs:
 
       - name: Check legacy COS feed bridge
         env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.BEEFTV_COS_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.BEEFTV_COS_SECRET_ACCESS_KEY }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.LUCKYTV_COS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.LUCKYTV_COS_SECRET_ACCESS_KEY }}
         run: |
           python3 scripts/publish-desktop-r2.py check-store --provider cos \
             --endpoint-url "$LEGACY_COS_ENDPOINT" --region "$LEGACY_COS_REGION" \
@@ -126,8 +126,8 @@ jobs:
       - name: Validate version, changelog, keys, and uniqueness
         id: meta
         env:
-          LUCKYTV_UPDATER_PRIVATE_KEY: ${{ secrets.BEEFTV_UPDATER_PRIVATE_KEY }}
-          LUCKYTV_UPDATER_PUBLIC_KEY: ${{ vars.BEEFTV_UPDATER_PUBLIC_KEY }}
+          LUCKYTV_UPDATER_PRIVATE_KEY: ${{ secrets.LUCKYTV_UPDATER_PRIVATE_KEY }}
+          LUCKYTV_UPDATER_PUBLIC_KEY: ${{ vars.LUCKYTV_UPDATER_PUBLIC_KEY }}
           CONFIRM_VERSION: ${{ inputs.confirm_version }}
           REUSE_BUILD_RUN_ID: ${{ inputs.reuse_build_run_id }}
         working-directory: backend
@@ -190,7 +190,7 @@ jobs:
           derived="$(go run ./cmd/update-release public-key | tr -d '\r\n')"
           expected="$(printf '%s' "$LUCKYTV_UPDATER_PUBLIC_KEY" | tr -d '\r\n')"
           if [[ "$derived" != "$expected" ]]; then
-            echo "Private key does not derive GitHub variable BEEFTV_UPDATER_PUBLIC_KEY."
+            echo "Private key does not derive GitHub variable LUCKYTV_UPDATER_PUBLIC_KEY."
             echo "Release binaries and the signed feed must use the same public key."
             exit 1
           fi
@@ -347,14 +347,14 @@ jobs:
         env:
           LUCKYTV_SKIP_LOCAL_VERIFY: "1"
           LUCKYTV_WAILS_PLATFORM: ${{ matrix.wails_platform }}
-          LUCKYTV_UPDATER_PUBLIC_KEY: ${{ vars.BEEFTV_UPDATER_PUBLIC_KEY }}
+          LUCKYTV_UPDATER_PUBLIC_KEY: ${{ vars.LUCKYTV_UPDATER_PUBLIC_KEY }}
         run: ./scripts/build-luckytv-release.sh
 
       - name: Build Windows desktop
         if: runner.os == 'Windows'
         env:
-          LUCKYTV_UPDATER_PUBLIC_KEY: ${{ vars.BEEFTV_UPDATER_PUBLIC_KEY }}
-          LUCKYTV_EXTRA_LDFLAGS: -X luckytv/backend/internal/app.depthWindowsManifestPublicKeyBase64=${{ vars.BEEFTV_UPDATER_PUBLIC_KEY }}
+          LUCKYTV_UPDATER_PUBLIC_KEY: ${{ vars.LUCKYTV_UPDATER_PUBLIC_KEY }}
+          LUCKYTV_EXTRA_LDFLAGS: -X luckytv/backend/internal/app.depthWindowsManifestPublicKeyBase64=${{ vars.LUCKYTV_UPDATER_PUBLIC_KEY }}
           CGO_ENABLED: "1"
         shell: pwsh
         run: |
@@ -390,7 +390,7 @@ jobs:
           VERSION: ${{ needs.preflight.outputs.version }}
           PREVIOUS_VERSION: ${{ needs.preflight.outputs.previous_version }}
           PLATFORM: ${{ matrix.platform }}
-          LUCKYTV_UPDATER_PUBLIC_KEY: ${{ vars.BEEFTV_UPDATER_PUBLIC_KEY }}
+          LUCKYTV_UPDATER_PUBLIC_KEY: ${{ vars.LUCKYTV_UPDATER_PUBLIC_KEY }}
         shell: bash
         run: |
           set -euo pipefail
@@ -492,10 +492,10 @@ jobs:
       VERSION: ${{ needs.preflight.outputs.version }}
       PREVIOUS_VERSION: ${{ needs.preflight.outputs.previous_version }}
       COMMIT: ${{ needs.preflight.outputs.commit }}
-      LUCKYTV_UPDATER_PRIVATE_KEY: ${{ secrets.BEEFTV_UPDATER_PRIVATE_KEY }}
-      LUCKYTV_UPDATER_PUBLIC_KEY: ${{ vars.BEEFTV_UPDATER_PUBLIC_KEY }}
-      AWS_ACCESS_KEY_ID: ${{ secrets.BEEFTV_R2_ACCESS_KEY_ID }}
-      AWS_SECRET_ACCESS_KEY: ${{ secrets.BEEFTV_R2_SECRET_ACCESS_KEY }}
+      LUCKYTV_UPDATER_PRIVATE_KEY: ${{ secrets.LUCKYTV_UPDATER_PRIVATE_KEY }}
+      LUCKYTV_UPDATER_PUBLIC_KEY: ${{ vars.LUCKYTV_UPDATER_PUBLIC_KEY }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.LUCKYTV_R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.LUCKYTV_R2_SECRET_ACCESS_KEY }}
       AWS_DEFAULT_REGION: auto
       AWS_EC2_METADATA_DISABLED: "true"
       AWS_REQUEST_CHECKSUM_CALCULATION: when_required
@@ -643,8 +643,8 @@ jobs:
 
       - name: Bridge activated feed for existing COS clients
         env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.BEEFTV_COS_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.BEEFTV_COS_SECRET_ACCESS_KEY }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.LUCKYTV_COS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.LUCKYTV_COS_SECRET_ACCESS_KEY }}
         run: |
           python3 scripts/publish-desktop-r2.py bridge-cos \
             --manifest dist/desktop-update.json --verifier "$RUNNER_TEMP/update-release" \

@@ -183,10 +183,10 @@ GitHub 仓库配置：
 
 | 位置 | 名称 | 内容 |
 | --- | --- | --- |
-| Actions secret | `BEEFTV_UPDATER_PRIVATE_KEY` | 私钥文件全文（仓库密钥名沿用既有命名，工作流注入为 `LUCKYTV_UPDATER_PRIVATE_KEY`） |
-| Actions variable | `BEEFTV_UPDATER_PUBLIC_KEY` | 公钥文件全文（同上，注入为 `LUCKYTV_UPDATER_PUBLIC_KEY`） |
-| Actions variable | `BEEFTV_RELEASE_REPOSITORY` | 正式发布仓库，格式 `owner/repository`；未设置时保持 `glanderness/LuckyTV`，只有当前仓库与此值完全相等时才允许发布 |
-| Actions variable | `BEEFTV_DEPTH_RUNTIME_REPOSITORY` | 桌面发布验证所用深度运行时 manifest 仓库，格式 `owner/repository`；未设置时为 `glanderness/LuckyTV` |
+| Actions secret | `LUCKYTV_UPDATER_PRIVATE_KEY` | 私钥文件全文（仓库密钥名沿用既有命名，工作流注入为 `LUCKYTV_UPDATER_PRIVATE_KEY`） |
+| Actions variable | `LUCKYTV_UPDATER_PUBLIC_KEY` | 公钥文件全文（同上，注入为 `LUCKYTV_UPDATER_PUBLIC_KEY`） |
+| Actions variable | `LUCKYTV_RELEASE_REPOSITORY` | 可选的正式发布仓库，格式 `owner/repository`；未设置时使用当前 GitHub 仓库 |
+| Actions variable | `LUCKYTV_DEPTH_RUNTIME_REPOSITORY` | 可选的桌面发布验证深度运行时 manifest 仓库，格式 `owner/repository`；未设置时使用当前 GitHub 仓库 |
 
 更换正式发布仓库时，还必须单独配置与该仓库配套的签名、公有更新源、R2/CNB 凭据和资源地址。仅修改仓库变量不会迁移更新源或凭据，也不会授权发布到旧的官方生产资源。
 
@@ -220,7 +220,7 @@ LuckyTV 有三个彼此隔离的更新通道：
 
 预览清单包含 `channel`、`baseVersion`、`publishedAt` 和可选的 `minClientVersion`，首期只使用 R2 完整 ZIP，不生成增量包或 CNB/COS 镜像。预览资源写入 `luckytv/<channel>/<version>/`，feed 指针分别是 `desktop-update-beta-v1.json` 和 `desktop-update-nightly-v1.json`。同一版本对象不可改写，feed 只能向前移动；失败时保留上一份可用指针。稳定、beta、nightly 之间不会自动切换或降级。
 
-预览发布使用独立的 `BEEFTV_PREVIEW_UPDATER_PRIVATE_KEY` secret 和 `BEEFTV_PREVIEW_UPDATER_PUBLIC_KEY` variable，并复用 R2 endpoint/bucket。配置缺失、签名不匹配、四个平台不齐或公开读回校验失败时，工作流不会激活预览 feed。首次使用预览通道前，必须先构建注入对应 channel 和公钥的客户端，再配置对应 feed。
+预览发布使用独立的 `LUCKYTV_PREVIEW_UPDATER_PRIVATE_KEY` secret 和 `LUCKYTV_PREVIEW_UPDATER_PUBLIC_KEY` variable，并复用 R2 endpoint/bucket。配置缺失、签名不匹配、四个平台不齐或公开读回校验失败时，工作流不会激活预览 feed。首次使用预览通道前，必须先构建注入对应 channel 和公钥的客户端，再配置对应 feed。
 
 版本号只来自仓库根目录 `VERSION`，稳定发布必须是 `vMAJOR.MINOR.PATCH`。nightly 通过 `LUCKYTV_BUILD_VERSION` 传入临时版本，不能写回稳定 `VERSION`、`CHANGELOG.md` 或稳定清单。不要把预发布号交给稳定发布工作流，也不要按 `main` 的 commit SHA 覆盖稳定版本。
 
@@ -263,7 +263,7 @@ v1.5.6 及以前的更新器仍内置 GitHub 清单地址。如果旧客户端�
 
 ### R2 发布配置
 
-使用原有 `luckytv-releases` 桶及自定义域名 `updates.luckyapi.com`，只存放公开发行文件。Actions 使用原有 Secret `BEEFTV_R2_ACCESS_KEY_ID`、`BEEFTV_R2_SECRET_ACCESS_KEY` 和 Variable `BEEFTV_R2_ENDPOINT`（仓库密钥名沿用既有命名），映射进构建进程后为 `LUCKYTV_*` 环境变量，region 为 `auto`。更新签名密钥保持不变。版本对象长期缓存且不可变，最新清单禁止缓存；生产下载不使用限流的 `r2.dev` 开发域名。
+使用原有 `luckytv-releases` 桶及自定义域名 `updates.luckyapi.com`，只存放公开发行文件。Actions 使用原有 Secret `LUCKYTV_R2_ACCESS_KEY_ID`、`LUCKYTV_R2_SECRET_ACCESS_KEY` 和 Variable `LUCKYTV_R2_ENDPOINT`（仓库密钥名沿用既有命名），映射进构建进程后为 `LUCKYTV_*` 环境变量，region 为 `auto`。更新签名密钥保持不变。版本对象长期缓存且不可变，最新清单禁止缓存；生产下载不使用限流的 `r2.dev` 开发域名。
 
 `scripts/publish-desktop-r2.py` 默认使用 R2。`stage` 执行存储端完整读回及公网完整大小/SHA256 校验；`activate` 仍要求 GitHub 最新正式版本和原始签名信封一致。正式作业在两个步骤之间共享 `--verification-receipt "$RUNNER_TEMP/release-public-verification.json"`，保留两轮完整读取，激活时对有有效回执的包执行条件 Range 检查。回执不上传、不跨作业复用，清单始终完整读取和验签。
 
@@ -277,9 +277,9 @@ v1.5.6 及以前的更新器仍内置 GitHub 清单地址。如果旧客户端�
 
 仓库 Actions 需要以下配置：
 
-- Secret `BEEFTV_COS_ACCESS_KEY_ID`、`BEEFTV_COS_SECRET_ACCESS_KEY`：仅对发行前缀拥有所需对象读写权限，不使用账户管理员令牌。只允许删除 `luckytv/.publication-probes/` 的测试对象和 `luckytv/.publication-locks/` 的发布锁；发行文件及 `luckytv/.publication-claims/` 不应授予删除权限。锁和 claim 不配置生命周期或自动清理，存储桶版本控制必须保持关闭；开启或暂停版本控制都会使禁止覆盖的保证失效。
+- Secret `LUCKYTV_COS_ACCESS_KEY_ID`、`LUCKYTV_COS_SECRET_ACCESS_KEY`：仅对发行前缀拥有所需对象读写权限，不使用账户管理员令牌。只允许删除 `luckytv/.publication-probes/` 的测试对象和 `luckytv/.publication-locks/` 的发布锁；发行文件及 `luckytv/.publication-claims/` 不应授予删除权限。锁和 claim 不配置生命周期或自动清理，存储桶版本控制必须保持关闭；开启或暂停版本控制都会使禁止覆盖的保证失效。
 - 遗留入口固定 endpoint `https://cos.ap-guangzhou.myqcloud.com`、region `ap-guangzhou`、bucket `luckytv-components-1481187348`，使用虚拟主机寻址。
-- 原有 `BEEFTV_UPDATER_PRIVATE_KEY` 和 `BEEFTV_UPDATER_PUBLIC_KEY` 保持不变。
+- 原有 `LUCKYTV_UPDATER_PRIVATE_KEY` 和 `LUCKYTV_UPDATER_PUBLIC_KEY` 保持不变。
 
 `scripts/publish-desktop-r2.py` 保留历史文件名，支持 `--provider cos|r2`，复用 `update-release verify` 验签。COS 使用 Python 标准库和 SigV4 签名的单次 HTTP 请求，原子创建依赖 `x-cos-forbid-overwrite: true`；R2 保留 AWS CLI v2 的原生 `IfMatch`、`IfNoneMatch`。COS 的 S3 兼容接口可能忽略这些 S3 条件头，不能用它们保护 COS 最新清单。每次操作先在目标桶的随机对象上验证原生禁止覆盖及原始字节不变；检测到失效立即停发。
 
@@ -341,7 +341,7 @@ python3 scripts/publish-desktop-r2.py resume \
 
 工作流会拒绝：
 
-- 在非 `main`、非 `BEEFTV_RELEASE_REPOSITORY` 配置仓库上发布
+- 在非 `main`、非 `LUCKYTV_RELEASE_REPOSITORY` 配置仓库上发布
 - 缺少密钥或公私钥不匹配
 - 标签或 Release 已经存在（包括 draft）
 - 新版本不高于已经发布的稳定版本

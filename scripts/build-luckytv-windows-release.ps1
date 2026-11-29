@@ -439,7 +439,7 @@ if (-not [string]::IsNullOrWhiteSpace($env:LUCKYTV_UPDATER_PUBLIC_KEY)) {
     $previousLocation = Get-Location
     Set-Location (Join-Path $repoRoot "backend")
     try {
-        $ldflagsResult = Invoke-NativeExecutable -FilePath "go" -ArgumentList @("run", "./cmd/update-release", "print-ldflags") -CaptureOutput -FailureMessage "update-release print-ldflags failed. Set LUCKYTV_UPDATER_PUBLIC_KEY to the base64 32-byte Ed25519 public key that matches GitHub variable BEEFTV_UPDATER_PUBLIC_KEY."
+        $ldflagsResult = Invoke-NativeExecutable -FilePath "go" -ArgumentList @("run", "./cmd/update-release", "print-ldflags") -CaptureOutput -FailureMessage "update-release print-ldflags failed. Set LUCKYTV_UPDATER_PUBLIC_KEY to the base64 32-byte Ed25519 public key that matches GitHub variable LUCKYTV_UPDATER_PUBLIC_KEY."
         $updaterLdflags = ([string]$ldflagsResult.Output).Trim()
         if ([string]::IsNullOrWhiteSpace($updaterLdflags)) {
             throw "update-release print-ldflags produced no output"

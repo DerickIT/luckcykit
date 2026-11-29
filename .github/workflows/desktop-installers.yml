@@ -108,7 +108,7 @@ jobs:
         env:
           LUCKYTV_SKIP_LOCAL_VERIFY: '1'
           LUCKYTV_WAILS_PLATFORM: ${{ matrix.target }}
-          LUCKYTV_UPDATER_PUBLIC_KEY: ${{ vars.BEEFTV_UPDATER_PUBLIC_KEY }}
+          LUCKYTV_UPDATER_PUBLIC_KEY: ${{ vars.LUCKYTV_UPDATER_PUBLIC_KEY }}
         run: |
           sh plugin-packages/build-packages.sh
           ./scripts/build-luckytv-release.sh
@@ -116,7 +116,7 @@ jobs:
         if: runner.os == 'Windows'
         env:
           CGO_ENABLED: '1'
-          LUCKYTV_UPDATER_PUBLIC_KEY: ${{ vars.BEEFTV_UPDATER_PUBLIC_KEY }}
+          LUCKYTV_UPDATER_PUBLIC_KEY: ${{ vars.LUCKYTV_UPDATER_PUBLIC_KEY }}
         shell: pwsh
         run: powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-luckytv-windows-release.ps1
       - name: Package native installer

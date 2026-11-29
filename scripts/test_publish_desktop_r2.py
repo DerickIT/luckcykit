@@ -352,7 +352,7 @@ class PublicationTests(unittest.TestCase):
         manifest = self.manifest()
         receipt = self.root / 'receipt.json'
         receipt.write_text('old proof')
-        owner = dict(GITHUB_REPOSITORY='glanderness/LuckyTV', GITHUB_RUN_ID='123',
+        owner = dict(GITHUB_REPOSITORY='DerickIT/luckcykit', GITHUB_RUN_ID='123',
                      GITHUB_RUN_ATTEMPT='1', GITHUB_JOB='publish')
         argv = ['publish', 'stage', '--manifest', str(manifest), '--verifier', '/tmp/update-release',
                 '--endpoint-url', 'https://cos.ap-guangzhou.myqcloud.com',
@@ -372,7 +372,7 @@ class PublicationTests(unittest.TestCase):
     def test_r2_cli_rehashes_full_objects_even_with_a_receipt_and_cache_ignoring_if_match(self):
         manifest = self.manifest(copies=512)
         receipt = self.root / 'receipt.json'
-        owner = dict(GITHUB_REPOSITORY='glanderness/LuckyTV', GITHUB_RUN_ID='123',
+        owner = dict(GITHUB_REPOSITORY='DerickIT/luckcykit', GITHUB_RUN_ID='123',
                      GITHUB_RUN_ATTEMPT='1', GITHUB_JOB='publish')
         argv = ['publish', 'stage', '--manifest', str(manifest), '--verifier', '/tmp/update-release',
                 '--endpoint-url', 'https://' + 'a' * 32 + '.r2.cloudflarestorage.com',
@@ -443,7 +443,7 @@ class PublicationTests(unittest.TestCase):
         manifest = self.manifest()
         args = Mock(provider='cos', endpoint_url='https://cos.ap-guangzhou.myqcloud.com',
                     region='ap-guangzhou', bucket='fixture-123', public_base='https://fixture.example/luckytv')
-        owner = dict(GITHUB_REPOSITORY='glanderness/LuckyTV', GITHUB_RUN_ID='123',
+        owner = dict(GITHUB_REPOSITORY='DerickIT/luckcykit', GITHUB_RUN_ID='123',
                      GITHUB_RUN_ATTEMPT='1', GITHUB_JOB='publish')
         with patch.dict(os.environ, owner, clear=True):
             binding = release.verification_binding(manifest, args)
@@ -469,7 +469,7 @@ class PublicationTests(unittest.TestCase):
     def test_malformed_receipt_is_reported_before_publisher_or_latest_write(self):
         manifest = self.manifest()
         receipt = self.root / 'receipt.json'
-        owner = dict(GITHUB_REPOSITORY='glanderness/LuckyTV', GITHUB_RUN_ID='123',
+        owner = dict(GITHUB_REPOSITORY='DerickIT/luckcykit', GITHUB_RUN_ID='123',
                      GITHUB_RUN_ATTEMPT='1', GITHUB_JOB='publish')
         argv = ['publish', 'activate', '--manifest', str(manifest), '--verifier', '/tmp/update-release',
                 '--endpoint-url', 'https://cos.ap-guangzhou.myqcloud.com', '--verification-receipt', str(receipt)]
@@ -616,7 +616,7 @@ class PublicationTests(unittest.TestCase):
 
     def recovery_documents(self, manifest):
         lock = json.dumps({"schema": 1, "nonce": "a" * 32, "target": release.LATEST,
-                           "owner": {"GITHUB_REPOSITORY": "glanderness/LuckyTV", "GITHUB_RUN_ID": "42",
+                           "owner": {"GITHUB_REPOSITORY": "DerickIT/luckcykit", "GITHUB_RUN_ID": "42",
                                      "GITHUB_RUN_ATTEMPT": "2", "GITHUB_JOB": "publish"}}).encode()
         claim = json.dumps({"schema": 1, "target": release.LATEST, "expectedETag": None,
                             "nextSize": manifest.stat().st_size,
@@ -674,7 +674,7 @@ class PublicationTests(unittest.TestCase):
         manifest = self.manifest()
         self.publisher.stage(manifest, self.root)
         lock, claim = self.recovery_documents(manifest)
-        metadata = {"id": 42, "run_attempt": 2, "status": "completed", "repository": {"full_name": "glanderness/LuckyTV"}}
+        metadata = {"id": 42, "run_attempt": 2, "status": "completed", "repository": {"full_name": "DerickIT/luckcykit"}}
 
         def response(command):
             return subprocess.CompletedProcess(command, 0, json.dumps(metadata) if command[0] == "gh" else "", "")
@@ -684,7 +684,7 @@ class PublicationTests(unittest.TestCase):
         self.public_requests.clear()
         self.assertEqual(self.publisher.resume(manifest, lock, claim, **self.recovery_confirmations), "v1.5.7")
         self.store.resume.assert_called_once_with(release.LATEST, manifest, lock, claim)
-        self.assertIn(["gh", "api", "repos/glanderness/LuckyTV/actions/runs/42/attempts/2"],
+        self.assertIn(["gh", "api", "repos/DerickIT/luckcykit/actions/runs/42/attempts/2"],
                       [call.args[0] for call in self.verify_command.call_args_list])
         self.publisher.release_check.assert_called_once()
         self.assertEqual(self.public_requests[-1], ("/luckytv/desktop-update.json", "LuckyTV-Desktop-Updater/v1.5.7"))
@@ -692,19 +692,19 @@ class PublicationTests(unittest.TestCase):
 
 class TerminalPublisherTests(unittest.TestCase):
     def lock(self, owner=None):
-        owner = owner if owner is not None else {"GITHUB_REPOSITORY": "glanderness/LuckyTV", "GITHUB_RUN_ID": "42",
+        owner = owner if owner is not None else {"GITHUB_REPOSITORY": "DerickIT/luckcykit", "GITHUB_RUN_ID": "42",
                                                 "GITHUB_RUN_ATTEMPT": "2", "GITHUB_JOB": "publish"}
         return json.dumps({"owner": owner}).encode()
 
     def test_missing_or_unofficial_identity_never_calls_github(self):
         for owner in [{}, {"GITHUB_REPOSITORY": "another/repo", "GITHUB_RUN_ID": "42", "GITHUB_RUN_ATTEMPT": "2", "GITHUB_JOB": "publish"},
-                      {"GITHUB_REPOSITORY": "glanderness/LuckyTV", "GITHUB_RUN_ID": "42/attempts/1", "GITHUB_RUN_ATTEMPT": "2", "GITHUB_JOB": "publish"}]:
+                      {"GITHUB_REPOSITORY": "DerickIT/luckcykit", "GITHUB_RUN_ID": "42/attempts/1", "GITHUB_RUN_ATTEMPT": "2", "GITHUB_JOB": "publish"}]:
             with self.subTest(owner=owner), patch.object(release, "run") as runner, self.assertRaises(release.PublishError):
                 release.require_terminal_publisher(self.lock(owner))
             runner.assert_not_called()
 
     def test_only_the_exact_completed_run_attempt_is_accepted(self):
-        metadata = {"id": 42, "run_attempt": 2, "status": "completed", "repository": {"full_name": "glanderness/LuckyTV"}}
+        metadata = {"id": 42, "run_attempt": 2, "status": "completed", "repository": {"full_name": "DerickIT/luckcykit"}}
         invalid = [dict(metadata, status="in_progress"), dict(metadata, id=43), dict(metadata, run_attempt=1),
                    dict(metadata, repository={"full_name": "another/repo"}), [], None]
         for value in invalid:
@@ -713,7 +713,7 @@ class TerminalPublisherTests(unittest.TestCase):
                     release.require_terminal_publisher(self.lock())
         with patch.object(release, "run", return_value=subprocess.CompletedProcess([], 0, json.dumps(metadata), "")) as runner:
             release.require_terminal_publisher(self.lock())
-            runner.assert_called_once_with(["gh", "api", "repos/glanderness/LuckyTV/actions/runs/42/attempts/2"])
+            runner.assert_called_once_with(["gh", "api", "repos/DerickIT/luckcykit/actions/runs/42/attempts/2"])
         for status, output in [(1, ""), (0, "not json")]:
             with patch.object(release, "run", return_value=subprocess.CompletedProcess([], status, output, "private diagnostic")):
                 with self.assertRaises(release.PublishError):

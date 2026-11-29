@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 env:
-  CANONICAL_RELEASE_REPOSITORY: ${{ vars.BEEFTV_RELEASE_REPOSITORY || 'glanderness/LuckyTV' }}
+  CANONICAL_RELEASE_REPOSITORY: ${{ vars.LUCKYTV_RELEASE_REPOSITORY || github.repository }}
 
 jobs:
   build:
@@ -26,8 +26,8 @@ jobs:
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
-      LUCKYTV_UPDATER_PRIVATE_KEY: ${{ secrets.BEEFTV_UPDATER_PRIVATE_KEY }}
-      LUCKYTV_UPDATER_PUBLIC_KEY: ${{ vars.BEEFTV_UPDATER_PUBLIC_KEY }}
+      LUCKYTV_UPDATER_PRIVATE_KEY: ${{ secrets.LUCKYTV_UPDATER_PRIVATE_KEY }}
+      LUCKYTV_UPDATER_PUBLIC_KEY: ${{ vars.LUCKYTV_UPDATER_PUBLIC_KEY }}
     steps:
       - uses: actions/checkout@v4
       - name: Require official main and unused runtime tag

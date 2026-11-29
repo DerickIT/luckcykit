@@ -14,7 +14,8 @@ import urllib.request
 from urllib.parse import urlsplit
 
 REPO = "luckytv-downloads/desktop"
-GITHUB = "https://api.github.com/repos/glanderness/LuckyTV/releases/tags/"
+GITHUB_REPOSITORY = os.environ.get("GITHUB_REPOSITORY", "DerickIT/luckcykit")
+GITHUB = f"https://api.github.com/repos/{GITHUB_REPOSITORY}/releases/tags/"
 START = f"https://api.cnb.cool/{REPO}/-/build/start"
 PUBLIC = f"https://cnb.cool/{REPO}/-/releases/download/"
 PLATFORMS = {
@@ -90,13 +91,13 @@ def _expected_release_asset(release, version, platform, suffix, kind):
     asset = matches[0]
     if (asset.get("state") != "uploaded" or type(asset.get("size")) is not int or not 1 < asset["size"] <= 2 * 1024 ** 3
             or not re.fullmatch(r"sha256:[a-f0-9]{64}", asset.get("digest") or "")
-            or asset.get("browser_download_url") != f"https://github.com/glanderness/LuckyTV/releases/download/{version}/{name}"):
+            or asset.get("browser_download_url") != f"https://github.com/{GITHUB_REPOSITORY}/releases/download/{version}/{name}"):
         raise RuntimeError(f"Invalid official {kind} metadata: {platform}")
     return {"platform": platform, "name": name, "size": asset["size"], "sha256": asset["digest"][7:]}
 
 
 def expected_installers(release, version):
-    source = f"https://github.com/glanderness/LuckyTV/releases/tag/{version}"
+    source = f"https://github.com/{GITHUB_REPOSITORY}/releases/tag/{version}"
     if not release or release.get("tag_name") != version or release.get("draft") or release.get("prerelease") or release.get("html_url") != source:
         raise RuntimeError("Expected a published official release")
     return [_expected_release_asset(release, version, platform, suffix, "installer")
@@ -104,7 +105,7 @@ def expected_installers(release, version):
 
 
 def expected_zips(release, version):
-    source = f"https://github.com/glanderness/LuckyTV/releases/tag/{version}"
+    source = f"https://github.com/{GITHUB_REPOSITORY}/releases/tag/{version}"
     if not release or release.get("tag_name") != version or release.get("draft") or release.get("prerelease") or release.get("html_url") != source:
         raise RuntimeError("Expected a published official release")
     return [_expected_release_asset(release, version, platform, ".zip", "updater zip")
@@ -112,7 +113,7 @@ def expected_zips(release, version):
 
 
 def expected_deltas(release, version):
-    source = f"https://github.com/glanderness/LuckyTV/releases/tag/{version}"
+    source = f"https://github.com/{GITHUB_REPOSITORY}/releases/tag/{version}"
     if not release or release.get("tag_name") != version or release.get("draft") or release.get("prerelease") or release.get("html_url") != source:
         raise RuntimeError("Expected a published official release")
     pattern = re.compile(rf"^LuckyTV-{re.escape(version)}-({'|'.join(map(re.escape, PLATFORMS))})-from-(v\d+\.\d+\.\d+)\.delta\.zip$")
@@ -204,7 +205,7 @@ def mirror(version, token, fetch=request_json, sleep=time.sleep, now=time.monoto
     if vtuple < (2, 0, 3):
         raise RuntimeError("Expected a version at or after v2.0.3")
     if not token:
-        raise RuntimeError("Missing repository secret BEEFTV_CNB_TRIGGER_TOKEN (exposed to the process as LUCKYTV_CNB_TRIGGER_TOKEN)")
+        raise RuntimeError("Missing repository secret LUCKYTV_CNB_TRIGGER_TOKEN")
     release = fetch(GITHUB + version)
     expected = expected_assets(release, version)
     zips = (expected_zips(release, version) + expected_deltas(release, version)) if vtuple >= (2, 1, 0) else []

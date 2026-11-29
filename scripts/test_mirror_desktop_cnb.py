@@ -14,14 +14,14 @@ spec.loader.exec_module(cnb)
 def release(version="v2.0.4", include_zips=False):
     assets = [{"name": f"LuckyTV-{version}-{platform}{suffix}", "size": 100,
                "state": "uploaded", "digest": "sha256:" + "a" * 64,
-               "browser_download_url": f"https://github.com/glanderness/LuckyTV/releases/download/{version}/LuckyTV-{version}-{platform}{suffix}"}
+               "browser_download_url": f"https://github.com/DerickIT/luckcykit/releases/download/{version}/LuckyTV-{version}-{platform}{suffix}"}
               for platform, suffix in cnb.PLATFORMS.items()]
     if include_zips or cnb.version_tuple(version) >= (2, 1, 0):
         assets += [{"name": f"LuckyTV-{version}-{platform}.zip", "size": 200,
                     "state": "uploaded", "digest": "sha256:" + "b" * 64,
-                    "browser_download_url": f"https://github.com/glanderness/LuckyTV/releases/download/{version}/LuckyTV-{version}-{platform}.zip"}
+                    "browser_download_url": f"https://github.com/DerickIT/luckcykit/releases/download/{version}/LuckyTV-{version}-{platform}.zip"}
                    for platform in cnb.PLATFORMS]
-    return {"tag_name": version, "html_url": f"https://github.com/glanderness/LuckyTV/releases/tag/{version}",
+    return {"tag_name": version, "html_url": f"https://github.com/DerickIT/luckcykit/releases/tag/{version}",
             "assets": assets}
 
 
@@ -181,7 +181,7 @@ class MirrorTest(unittest.TestCase):
             delta_assets.append({
                 "name": name, "state": "uploaded", "size": len(payload_bytes),
                 "digest": "sha256:" + sha,
-                "browser_download_url": f"https://github.com/glanderness/LuckyTV/releases/download/v2.1.0/{name}",
+                "browser_download_url": f"https://github.com/DerickIT/luckcykit/releases/download/v2.1.0/{name}",
             })
         source_with_deltas = {**source, "assets": source["assets"] + delta_assets}
         ready_with_deltas = {**ready, "assets": cnb.expected_assets(source_with_deltas, "v2.1.0")}

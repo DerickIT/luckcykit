@@ -15,7 +15,7 @@ permissions:
 env:
   GOTOOLCHAIN: local
   UPDATER_DOWNLOAD_BASE: https://updates.luckyapi.com/luckytv
-  RELEASE_ENDPOINT: ${{ vars.BEEFTV_R2_ENDPOINT }}
+  RELEASE_ENDPOINT: ${{ vars.LUCKYTV_R2_ENDPOINT }}
   RELEASE_BUCKET: luckytv-releases
   RELEASE_REGION: auto
   PREVIEW_CHANNEL: nightly
@@ -31,8 +31,8 @@ jobs:
       commit: ${{ steps.meta.outputs.commit }}
       published_at: ${{ steps.meta.outputs.published_at }}
     env:
-      AWS_ACCESS_KEY_ID: ${{ secrets.BEEFTV_R2_ACCESS_KEY_ID }}
-      AWS_SECRET_ACCESS_KEY: ${{ secrets.BEEFTV_R2_SECRET_ACCESS_KEY }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.LUCKYTV_R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.LUCKYTV_R2_SECRET_ACCESS_KEY }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -46,8 +46,8 @@ jobs:
 
       - name: Validate release tooling and storage conditions
         env:
-          LUCKYTV_UPDATER_PRIVATE_KEY: ${{ secrets.BEEFTV_PREVIEW_UPDATER_PRIVATE_KEY }}
-          LUCKYTV_UPDATER_PUBLIC_KEY: ${{ vars.BEEFTV_PREVIEW_UPDATER_PUBLIC_KEY }}
+          LUCKYTV_UPDATER_PRIVATE_KEY: ${{ secrets.LUCKYTV_PREVIEW_UPDATER_PRIVATE_KEY }}
+          LUCKYTV_UPDATER_PUBLIC_KEY: ${{ vars.LUCKYTV_PREVIEW_UPDATER_PUBLIC_KEY }}
         run: |
           set -euo pipefail
           python3 -m py_compile scripts/publish-desktop-preview.py scripts/publish-desktop-r2.py
@@ -169,7 +169,7 @@ jobs:
           LUCKYTV_BUILD_VERSION: ${{ needs.preflight.outputs.version }}
           LUCKYTV_UPDATER_CHANNEL: nightly
           LUCKYTV_WAILS_PLATFORM: ${{ matrix.wails_platform }}
-          LUCKYTV_UPDATER_PUBLIC_KEY: ${{ vars.BEEFTV_PREVIEW_UPDATER_PUBLIC_KEY }}
+          LUCKYTV_UPDATER_PUBLIC_KEY: ${{ vars.LUCKYTV_PREVIEW_UPDATER_PUBLIC_KEY }}
         run: ./scripts/build-luckytv-release.sh
 
       - name: Build Windows desktop
@@ -177,8 +177,8 @@ jobs:
         env:
           LUCKYTV_BUILD_VERSION: ${{ needs.preflight.outputs.version }}
           LUCKYTV_UPDATER_CHANNEL: nightly
-          LUCKYTV_UPDATER_PUBLIC_KEY: ${{ vars.BEEFTV_PREVIEW_UPDATER_PUBLIC_KEY }}
-          LUCKYTV_EXTRA_LDFLAGS: -X luckytv/backend/internal/app.depthWindowsManifestPublicKeyBase64=${{ vars.BEEFTV_PREVIEW_UPDATER_PUBLIC_KEY }}
+          LUCKYTV_UPDATER_PUBLIC_KEY: ${{ vars.LUCKYTV_PREVIEW_UPDATER_PUBLIC_KEY }}
+          LUCKYTV_EXTRA_LDFLAGS: -X luckytv/backend/internal/app.depthWindowsManifestPublicKeyBase64=${{ vars.LUCKYTV_PREVIEW_UPDATER_PUBLIC_KEY }}
           CGO_ENABLED: '1'
         shell: pwsh
         run: |
@@ -222,10 +222,10 @@ jobs:
       BASE_VERSION: ${{ needs.preflight.outputs.base_version }}
       COMMIT: ${{ needs.preflight.outputs.commit }}
       PUBLISHED_AT: ${{ needs.preflight.outputs.published_at }}
-      LUCKYTV_UPDATER_PRIVATE_KEY: ${{ secrets.BEEFTV_PREVIEW_UPDATER_PRIVATE_KEY }}
-      LUCKYTV_UPDATER_PUBLIC_KEY: ${{ vars.BEEFTV_PREVIEW_UPDATER_PUBLIC_KEY }}
-      AWS_ACCESS_KEY_ID: ${{ secrets.BEEFTV_R2_ACCESS_KEY_ID }}
-      AWS_SECRET_ACCESS_KEY: ${{ secrets.BEEFTV_R2_SECRET_ACCESS_KEY }}
+      LUCKYTV_UPDATER_PRIVATE_KEY: ${{ secrets.LUCKYTV_PREVIEW_UPDATER_PRIVATE_KEY }}
+      LUCKYTV_UPDATER_PUBLIC_KEY: ${{ vars.LUCKYTV_PREVIEW_UPDATER_PUBLIC_KEY }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.LUCKYTV_R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.LUCKYTV_R2_SECRET_ACCESS_KEY }}
     steps:
       - uses: actions/checkout@v4
 

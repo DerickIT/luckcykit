@@ -30,7 +30,8 @@ LATEST_V2 = f"{PREFIX}/desktop-update-v2.json"
 IMMUTABLE = "public, max-age=31536000, immutable"
 REVALIDATE = "no-store, max-age=0"
 MAX_MANIFEST = 2 * 1024 * 1024
-GITHUB_LATEST_FEED = "https://github.com/glanderness/LuckyTV/releases/latest/download/desktop-update.json"
+GITHUB_REPOSITORY = os.environ.get("GITHUB_REPOSITORY", "DerickIT/luckcykit")
+GITHUB_LATEST_FEED = f"https://github.com/{GITHUB_REPOSITORY}/releases/latest/download/desktop-update.json"
 COS_PUBLIC_BASE = "https://luckytv-components-1481187348.cos.ap-guangzhou.myqcloud.com/luckytv"
 R2_PUBLIC_BASE = "https://updates.luckyapi.com/luckytv"
 CNB_PUBLIC_BASE = "https://cnb.cool/luckytv-downloads/desktop/-/releases/download"
@@ -247,7 +248,7 @@ def write_verification_receipt(path, binding, objects):
 
 
 def require_github_release(payload, manifest, public):
-    result = run(["gh", "api", f"repos/glanderness/LuckyTV/releases/tags/{payload['version']}"])
+    result = run(["gh", "api", f"repos/{GITHUB_REPOSITORY}/releases/tags/{payload['version']}"])
     if result.returncode:
         raise PublishError("Cannot verify published GitHub release")
     release = json.loads(result.stdout)
@@ -260,7 +261,7 @@ def require_github_release(payload, manifest, public):
     uploaded = {asset.get("name") for asset in release.get("assets", []) if asset.get("state") == "uploaded"}
     if not expected.issubset(uploaded):
         raise PublishError("GitHub release assets are incomplete")
-    latest = run(["gh", "api", "repos/glanderness/LuckyTV/releases/latest"])
+    latest = run(["gh", "api", f"repos/{GITHUB_REPOSITORY}/releases/latest"])
     if latest.returncode or json.loads(latest.stdout).get("tag_name") != payload["version"]:
         raise PublishError("GitHub latest does not point to this version")
     public.check(GITHUB_LATEST_FEED, *fingerprint(manifest), version=payload["version"])
@@ -271,7 +272,7 @@ def require_terminal_publisher(original_lock):
         document = json.loads(original_lock)
         owner = document["owner"]
         repository, run_id, attempt = (owner[name] for name in ("GITHUB_REPOSITORY", "GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT"))
-        if (repository != "glanderness/LuckyTV" or not re.fullmatch(r"[1-9][0-9]*", run_id)
+        if (repository != GITHUB_REPOSITORY or not re.fullmatch(r"[1-9][0-9]*", run_id)
                 or not re.fullmatch(r"[1-9][0-9]*", attempt)
                 or not re.fullmatch(r"[a-zA-Z0-9_-]+", owner.get("GITHUB_JOB", ""))):
             raise PublishError("Recovery requires the original official GitHub publisher identity")
