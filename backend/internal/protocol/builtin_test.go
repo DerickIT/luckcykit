@@ -418,6 +418,29 @@ func TestDeclarativeManifestMapsFieldsAndResponses(t *testing.T) {
 	}
 }
 
+func TestDeclarativeManifestModelCatalogMapsItems(t *testing.T) {
+	manifest := []byte(`{
+		"apiVersion":"luckytv.plugin/v2","id":"ollama-chat","version":"2.0.0","name":"Ollama Chat","author":"Test",
+		"contributes":{"providers":[{"id":"ollama-chat","label":"Ollama Chat","capabilities":["text"],"scopes":["user.custom-channel"],"auth":{"type":"none"},"create":{"method":"POST","path":"/api/chat"},"models":{"method":"GET","path":"/api/tags"},"modelsResponse":{"items":{"$ref":"response.models"},"id":{"$coalesce":[{"$ref":"model.name"},{"$ref":"model.model"}]},"displayName":{"$ref":"model.name"}},"response":{"textPaths":["message.content"]}}]}
+	}`)
+	adapter, err := LoadManifest(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	catalog, ok := adapter.(ModelCatalogAdapter)
+	if !ok || !catalog.ModelCatalogAvailable() {
+		t.Fatalf("adapter = %#v", adapter)
+	}
+	spec, err := catalog.BuildModelCatalog(context.Background())
+	if err != nil || spec.Method != http.MethodGet || spec.Path != "/api/tags" || spec.Auth.Type != "none" {
+		t.Fatalf("models request = %#v, err = %v", spec, err)
+	}
+	items, err := catalog.ParseModelCatalog(context.Background(), []byte(`{"models":[{"name":"llama3:latest","model":"llama3"},{"name":"","model":"qwen2"},{"name":"llama3:latest"}]}`))
+	if err != nil || len(items) != 2 || items[0].ID != "llama3:latest" || items[0].Capability != CapabilityText || items[1].ID != "qwen2" {
+		t.Fatalf("catalog = %#v, err = %v", items, err)
+	}
+}
+
 func TestDeclarativeManifestSupportsMediaPathsTransformsAndErrors(t *testing.T) {
 	manifest := []byte(`{
 		"apiVersion":"luckytv.plugin/v1",

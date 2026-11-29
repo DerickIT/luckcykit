@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"luckytv/backend/internal/luckytv"
 	"luckytv/backend/internal/channelurl"
 	"luckytv/backend/internal/kernel"
+	"luckytv/backend/internal/luckytv"
 	"luckytv/backend/internal/model"
 	"luckytv/backend/internal/modelcatalog"
 	"luckytv/backend/internal/outbound"
@@ -27,7 +27,7 @@ type ChannelModelsRequest struct {
 	Headers       []outbound.OutboundHeader `json:"headers"`
 	ChannelID     string                    `json:"channelId"`
 	CredentialRef string                    `json:"credentialRef"`
-	// Protocol 是渠道默认的生成接口。它由插件 JS 实现时，模型列表交给插件，不请求 /models。
+	// Protocol 是渠道默认的生成接口。声明了目录能力的协议由自身目录合同读取模型。
 	Protocol string `json:"protocol,omitempty"`
 }
 
@@ -541,6 +541,11 @@ func FetchChannelModelCatalog(
 		if adapter, ok := resolveProtocol(id); ok {
 			if provider, ok := adapter.(protocol.ModuleProvider); ok {
 				return ListModuleProviderModels(ctx, provider, channelurl.CleanBase(input.BaseURL), strings.TrimSpace(input.APIKey))
+			}
+			// Plugin-declared catalogs are authoritative, like module providers:
+			// host static extras are not merged on top of the plugin's list.
+			if provider, ok := adapter.(protocol.ModelCatalogAdapter); ok && provider.ModelCatalogAvailable() {
+				return ListDeclarativeProviderModels(ctx, input, provider)
 			}
 		}
 	}

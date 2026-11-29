@@ -2,7 +2,11 @@ package generation
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -193,6 +197,76 @@ func TestModuleProviderKeepsQueryingThroughThrownErrors(t *testing.T) {
 	}
 	if _, err := run("broken"); err == nil || !strings.Contains(err.Error(), "unknown task broken") {
 		t.Fatalf("a query that keeps failing must end the task with the plugin's message, got %v", err)
+	}
+}
+
+func TestDeclarativeOllamaCatalogAndChatUseLocalEndpoints(t *testing.T) {
+	const manifest = `{
+		"apiVersion":"luckytv.plugin/v2","id":"ollama-chat","version":"2.0.0","name":"Ollama Chat",
+		"contributes":{"providers":[{"id":"ollama-chat","label":"Ollama Chat","capabilities":["text"],"scopes":["user.custom-channel"],"auth":{"type":"none"},"create":{"method":"POST","path":"/api/chat","originPath":true,"body":{"model":{"$ref":"request.model"},"messages":{"$ref":"request.messages"},"stream":false},"contentType":"application/json"},"models":{"method":"GET","path":"/api/tags","originPath":true},"modelsResponse":{"items":{"$ref":"response.models"},"id":{"$coalesce":[{"$ref":"model.name"},{"$ref":"model.model"}]},"displayName":{"$coalesce":[{"$ref":"model.name"},{"$ref":"model.model"}]},"capability":"text"},"response":{"textPaths":["message.content"]}}]}
+	}`
+	adapter, err := protocol.LoadManifest([]byte(manifest))
+	if err != nil {
+		t.Fatal(err)
+	}
+	catalog, ok := adapter.(protocol.ModelCatalogAdapter)
+	if !ok || !catalog.ModelCatalogAvailable() {
+		t.Fatalf("loaded adapter does not expose model catalog: %#v", adapter)
+	}
+	registry, err := protocol.NewRegistry(adapter)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var paths []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.URL.Path)
+		if got := r.Header.Get("Authorization"); got != "" {
+			t.Errorf("unexpected Authorization header %q", got)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/tags":
+			_, _ = io.WriteString(w, `{"models":[{"name":"llama3:latest"},{"model":"qwen2"}]}`)
+		case "/api/chat":
+			var body struct {
+				Model    string            `json:"model"`
+				Messages []json.RawMessage `json:"messages"`
+				Stream   bool              `json:"stream"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+				t.Errorf("decode chat body: %v", err)
+			}
+			if body.Model != "llama3:latest" || len(body.Messages) == 0 || body.Stream {
+				t.Errorf("chat body = %#v", body)
+			}
+			_, _ = io.WriteString(w, `{"message":{"content":"local fixture reply"}}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	actor := &model.User{ID: "fixture-user"}
+	items, err := FetchChannelModelCatalog(context.Background(), actor, ChannelModelsRequest{BaseURL: server.URL, Protocol: "ollama-chat"}, nil, func(context.Context, string, string, string, []modelcatalog.ChannelHeader) ([]byte, error) {
+		t.Fatal("declarative catalog must not use generic /models fallback")
+		return nil, nil
+	}, nil, registry.Resolve)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 2 || items[0].ID != "llama3:latest" || items[1].ID != "qwen2" || items[0].ModelType != "text" {
+		t.Fatalf("catalog = %#v", items)
+	}
+
+	result, err := RunTextTask(WithProtocolRegistry(context.Background(), registry), Input{Mode: "text", Prompt: "hello", Config: Config{BaseURL: server.URL, InterfaceType: "ollama-chat", Model: "llama3:latest"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result["text"] != "local fixture reply" {
+		t.Fatalf("result = %#v", result)
+	}
+	if strings.Join(paths, ",") != "/api/tags,/api/chat" {
+		t.Fatalf("requests = %v", paths)
 	}
 }
 

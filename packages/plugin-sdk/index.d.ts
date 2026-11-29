@@ -49,11 +49,22 @@ export type PluginParameter = {
 export type PluginProviderOperation = {
   method: "GET" | "POST" | "PUT" | "DELETE";
   path: string;
+  pathTemplate?: unknown;
   defaultPathPrefix?: string;
+  originPath?: boolean;
   contentType?: string;
+  contentTypeTemplate?: unknown;
   fields?: Record<string, string>;
   body?: Record<string, unknown>;
   headers?: Record<string, string>;
+};
+
+/** Reads the provider's model list from a `models` response. `model` is the current item; `response` is the whole body. */
+export type PluginModelCatalogResponse = {
+  items: unknown;
+  id: unknown;
+  displayName?: unknown;
+  capability?: unknown;
 };
 
 /** How LuckyTV sends the key. `none` is for services without one; users can leave the key empty. */
@@ -84,6 +95,8 @@ export type PluginHttpProviderContribution = PluginProviderBase & {
   variables?: Array<{ name: string; value: unknown }>;
   validations?: Array<{ assert: unknown; message: string }>;
   create: PluginProviderOperation;
+  models?: PluginProviderOperation;
+  modelsResponse?: PluginModelCatalogResponse;
   poll?: PluginProviderOperation;
   result?: PluginProviderOperation;
   cancel?: PluginProviderOperation;

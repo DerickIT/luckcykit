@@ -168,22 +168,22 @@ type Parameter struct {
 }
 
 type Metadata struct {
-	ID                      string            `json:"id"`
-	Version                 string            `json:"version"`
-	Name                    string            `json:"name"`
-	Vendor                  string            `json:"vendor"`
-	Description             string            `json:"description,omitempty"`
-	Categories              []Capability      `json:"categories"`
-	Scopes                  []Surface         `json:"scopes"`
-	Parameters              []Parameter       `json:"parameters,omitempty"`
-	Create                  string            `json:"-"`
-	Poll                    string            `json:"-"`
-	Cancel                  string            `json:"-"`
-	ContentType             string            `json:"-"`
-	Documentation           string            `json:"documentation,omitempty"`
-	LegacyAliases           []string          `json:"-"`
-	Enabled                 bool              `json:"enabled"`
-	Installable             bool              `json:"installable"`
+	ID                      string               `json:"id"`
+	Version                 string               `json:"version"`
+	Name                    string               `json:"name"`
+	Vendor                  string               `json:"vendor"`
+	Description             string               `json:"description,omitempty"`
+	Categories              []Capability         `json:"categories"`
+	Scopes                  []Surface            `json:"scopes"`
+	Parameters              []Parameter          `json:"parameters,omitempty"`
+	Create                  string               `json:"-"`
+	Poll                    string               `json:"-"`
+	Cancel                  string               `json:"-"`
+	ContentType             string               `json:"-"`
+	Documentation           string               `json:"documentation,omitempty"`
+	LegacyAliases           []string             `json:"-"`
+	Enabled                 bool                 `json:"enabled"`
+	Installable             bool                 `json:"installable"`
 	Execution               string               `json:"-"`
 	BaseURL                 string               `json:"-"`
 	RequiresPublicMediaURLs bool                 `json:"-"`
@@ -219,16 +219,18 @@ type Manifest struct {
 	// These fields are the normalized provider projection used by the runtime.
 	// They are never serialized; provider execution is described only under
 	// contributes.providers.
-	Create          ManifestOperation      `json:"-"`
-	Agent           *ManifestOperation     `json:"-"`
-	Poll            *ManifestOperation     `json:"-"`
-	Cancel          *ManifestOperation     `json:"-"`
-	ResultOperation *ManifestOperation     `json:"-"`
-	Response        ManifestResponse       `json:"-"`
-	AgentResponse   *ManifestAgentResponse `json:"-"`
-	Auth            ManifestAuth           `json:"-"`
-	Validations     []ManifestValidation   `json:"-"`
-	Variables       []ManifestVariable     `json:"-"`
+	Create          ManifestOperation             `json:"-"`
+	Models          *ManifestOperation            `json:"-"`
+	ModelsResponse  *ManifestModelCatalogResponse `json:"-"`
+	Agent           *ManifestOperation            `json:"-"`
+	Poll            *ManifestOperation            `json:"-"`
+	Cancel          *ManifestOperation            `json:"-"`
+	ResultOperation *ManifestOperation            `json:"-"`
+	Response        ManifestResponse              `json:"-"`
+	AgentResponse   *ManifestAgentResponse        `json:"-"`
+	Auth            ManifestAuth                  `json:"-"`
+	Validations     []ManifestValidation          `json:"-"`
+	Variables       []ManifestVariable            `json:"-"`
 }
 
 // Manifest JSON is the public plugin contract. Metadata is an internal
@@ -320,28 +322,43 @@ type ManifestContributions struct {
 	Extensions  []string             `json:"extensions,omitempty"`
 }
 
+type ManifestModelCatalogResponse struct {
+	Items       any `json:"items"`
+	ID          any `json:"id"`
+	DisplayName any `json:"displayName,omitempty"`
+	Capability  any `json:"capability,omitempty"`
+}
+
+type CatalogModel struct {
+	ID          string
+	DisplayName string
+	Capability  Capability
+}
+
 type ManifestProvider struct {
-	Variables               []ManifestVariable     `json:"variables,omitempty"`
-	ID                      string                 `json:"id"`
-	Label                   string                 `json:"label"`
-	LegacyAliases           []string               `json:"legacyAliases,omitempty"` // retired IDs saved config may still name; options under them still apply
-	Presets                 []ManifestPreset       `json:"presets,omitempty"`       // services that speak this interface; shown as one-click choices
-	Capabilities            []Capability           `json:"capabilities"`
-	Scopes                  []Surface              `json:"scopes"`
-	BaseURL                 string                 `json:"baseUrl,omitempty"`
-	RequiresPublicMediaURLs bool                   `json:"requiresPublicMediaUrls,omitempty"`
-	MediaTransport          map[string]string      `json:"mediaTransport,omitempty"`
-	MediaUpload             *ManifestMediaUpload   `json:"mediaUpload,omitempty"`
-	Auth                    ManifestAuth           `json:"auth,omitempty"`
-	Parameters              []Parameter            `json:"parameters,omitempty"`
-	Validations             []ManifestValidation   `json:"validations,omitempty"`
-	Create                  ManifestOperation      `json:"create"`
-	Agent                   *ManifestOperation     `json:"agent,omitempty"`
-	Poll                    *ManifestOperation     `json:"poll,omitempty"`
-	Cancel                  *ManifestOperation     `json:"cancel,omitempty"`
-	Result                  *ManifestOperation     `json:"result,omitempty"`
-	Response                ManifestResponse       `json:"response"`
-	AgentResponse           *ManifestAgentResponse `json:"agentResponse,omitempty"`
+	Variables               []ManifestVariable            `json:"variables,omitempty"`
+	ID                      string                        `json:"id"`
+	Label                   string                        `json:"label"`
+	LegacyAliases           []string                      `json:"legacyAliases,omitempty"` // retired IDs saved config may still name; options under them still apply
+	Presets                 []ManifestPreset              `json:"presets,omitempty"`       // services that speak this interface; shown as one-click choices
+	Capabilities            []Capability                  `json:"capabilities"`
+	Scopes                  []Surface                     `json:"scopes"`
+	BaseURL                 string                        `json:"baseUrl,omitempty"`
+	RequiresPublicMediaURLs bool                          `json:"requiresPublicMediaUrls,omitempty"`
+	MediaTransport          map[string]string             `json:"mediaTransport,omitempty"`
+	MediaUpload             *ManifestMediaUpload          `json:"mediaUpload,omitempty"`
+	Auth                    ManifestAuth                  `json:"auth,omitempty"`
+	Parameters              []Parameter                   `json:"parameters,omitempty"`
+	Validations             []ManifestValidation          `json:"validations,omitempty"`
+	Create                  ManifestOperation             `json:"create"`
+	Models                  *ManifestOperation            `json:"models,omitempty"`
+	ModelsResponse          *ManifestModelCatalogResponse `json:"modelsResponse,omitempty"`
+	Agent                   *ManifestOperation            `json:"agent,omitempty"`
+	Poll                    *ManifestOperation            `json:"poll,omitempty"`
+	Cancel                  *ManifestOperation            `json:"cancel,omitempty"`
+	Result                  *ManifestOperation            `json:"result,omitempty"`
+	Response                ManifestResponse              `json:"response"`
+	AgentResponse           *ManifestAgentResponse        `json:"agentResponse,omitempty"`
 	// Module 指向插件包内实现 submit/query 的 JS 文件；写了它就不写 create/poll。
 	Module string `json:"module,omitempty"`
 }

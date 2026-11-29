@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -77,9 +77,9 @@ const audioParams = [
 ];
 
 const parameters = (items) => items.map(([name, type, required, mapping, description]) => ({ name, type, required, mapping, description }));
-const config = (extra = []) => ({
+const config = (extra = [], required = true, description = "") => ({
   fields: [
-    { name: "apiKey", type: "secret", label: "API Key", required: true },
+    { name: "apiKey", type: "secret", label: "API Key", required, ...(description ? { description } : {}) },
     ...extra
   ]
 });
@@ -240,14 +240,16 @@ add({
 });
 
 add({
-  id: "ollama-chat", providerId: "ollama-chat", name: "Ollama Chat", vendor: "Ollama", capability: "text",
-  baseUrl: "http://127.0.0.1:11434", auth: { type: "none", field: "apiKey" }, params: textParams,
+  id: "ollama-chat", providerId: "ollama-chat", name: "Ollama Chat", vendor: "Ollama", capability: "text", version: "2.1.0",
+  baseUrl: "http://127.0.0.1:11434", auth: { type: "none", field: "apiKey" }, configuration: config([], false, "Ollama 默认无鉴权，可留空"), params: textParams,
+  models: { method: "GET", path: "/api/tags", originPath: true },
+  modelsResponse: { items: ref("response.models"), id: coalesce(ref("model.name"), ref("model.model")), displayName: coalesce(ref("model.name"), ref("model.model")), capability: "text" },
   create: jsonCreate("/api/chat", {
     model: ref("request.model"), messages: ref("request.messages"), stream: false,
     format: omit(ref("request.providerOptions.ollama-chat.format")), options: omit(ref("request.providerOptions.ollama-chat.options")),
     keep_alive: omit(ref("request.providerOptions.ollama-chat.keep_alive")), tools: omit(ref("request.providerOptions.ollama-chat.tools")),
     think: omit(ref("request.providerOptions.ollama-chat.think"))
-  }),
+  }, { originPath: true }),
   response: { status: "succeeded", textPaths: ["message.content", "response"], reasoningPaths: ["message.thinking", "thinking"], errorPaths: ["error"], messagePaths: ["error"] }
 });
 
@@ -1163,6 +1165,8 @@ function manifestFor(spec) {
         parameters: parameters(spec.params),
         ...(spec.validations ? { validations: spec.validations } : {}),
         create: spec.create,
+        ...(spec.models ? { models: spec.models } : {}),
+        ...(spec.modelsResponse ? { modelsResponse: spec.modelsResponse } : {}),
         ...(spec.agent ? { agent: spec.agent } : {}),
         ...(spec.poll ? { poll: spec.poll } : {}),
         ...(spec.cancel ? { cancel: spec.cancel } : {}),
@@ -1199,7 +1203,11 @@ function operationFieldRows(operation, label) {
   const rows = [
     [`${label}.method`, JSON.stringify(operation.method)],
     [`${label}.path`, JSON.stringify(operation.path || "dynamic")],
-    [`${label}.contentType`, JSON.stringify(operation.contentType || "application/json")]
+    ...(operation.pathTemplate !== undefined ? [[`${label}.pathTemplate`, JSON.stringify(operation.pathTemplate)]] : []),
+    ...(operation.defaultPathPrefix ? [[`${label}.defaultPathPrefix`, JSON.stringify(operation.defaultPathPrefix)]] : []),
+    ...(operation.originPath ? [[`${label}.originPath`, "true"]] : []),
+    [`${label}.contentType`, JSON.stringify(operation.contentType || "application/json")],
+    ...(operation.contentTypeTemplate !== undefined ? [[`${label}.contentTypeTemplate`, JSON.stringify(operation.contentTypeTemplate)]] : [])
   ];
   collectTemplateFields(operation.body, `${label}.body`, rows);
   collectTemplateFields(operation.query, `${label}.query`, rows);
@@ -1212,6 +1220,7 @@ function docsFor(spec) {
   const rows = spec.params.map(([name, type, required, mapping, description]) => `| \`${name}\` | ${type} | ${required ? "是" : "否"} | \`${mapping}\` | ${description} |`).join("\n");
   const operationRows = [
     ...operationFieldRows(spec.create, "create"),
+    ...operationFieldRows(spec.models, "models"),
     ...operationFieldRows(spec.agent, "agent"),
     ...operationFieldRows(spec.poll, "poll"),
     ...operationFieldRows(spec.cancel, "cancel"),
@@ -1219,17 +1228,18 @@ function docsFor(spec) {
   ].map(([path, expression]) => `| \`${path}\` | \`${String(expression).replaceAll("|", "\\|")}\` |`).join("\n");
   const responseRows = [];
   collectTemplateFields(spec.response, "response", responseRows);
+  collectTemplateFields(spec.modelsResponse, "modelsResponse", responseRows);
   collectTemplateFields(spec.agentResponse, "agentResponse", responseRows);
   const mappedResponseRows = responseRows.map(([path, expression]) => `| \`${path}\` | \`${String(expression).replaceAll("|", "\\|")}\` |`).join("\n");
-  const manifestJSON = JSON.stringify({ create: spec.create, agent: spec.agent, poll: spec.poll, cancel: spec.cancel, result: spec.result, response: spec.response, agentResponse: spec.agentResponse });
+  const manifestJSON = JSON.stringify({ create: spec.create, models: spec.models, modelsResponse: spec.modelsResponse, agent: spec.agent, poll: spec.poll, cancel: spec.cancel, result: spec.result, response: spec.response, agentResponse: spec.agentResponse });
   const optionRefs = [...new Set([...manifestJSON.matchAll(new RegExp(`request\\.providerOptions\\.${spec.providerId.replaceAll("-", "\\-")}\\.([A-Za-z0-9_.-]+)`, "g"))].map((match) => match[1]))].sort();
   const optionRows = optionRefs.length ? optionRefs.map((name) => `- \`providerOptions.${spec.providerId}.${name}\``).join("\n") : "- 无额外扩展键。";
-  const configRows = (spec.configuration || config()).fields.map((field) => `| \`${field.name}\` | ${field.type} | ${field.required ? "是" : "否"} | ${field.label || ""} |`).join("\n");
+  const configRows = (spec.configuration || config()).fields.map((field) => `| \`${field.name}\` | ${field.type} | ${field.required ? "是" : "否"} | ${[field.label, field.description].filter(Boolean).join("。")} |`).join("\n");
   const successCodes = Array.isArray(spec.response?.successCodes) ? spec.response.successCodes : [];
   const errorSemantics = successCodes.length
     ? `HTTP 错误和 error object 保持失败语义，不包装成成功；业务 code 中 ${successCodes.map((code) => `\`${code}\``).join("、")} 是该协议声明的成功码，不算失败，其他业务码仍然失败。`
     : "HTTP 错误、业务 code 和 error object 保持失败语义，不包装成成功。";
-  return `# ${spec.name} 接口字段\n\n${spec.docsIntro ? `${spec.docsIntro}\n\n` : ""}## 协议身份\n\n- 插件 ID：\`${spec.id}\`。\n- Provider ID：\`${spec.providerId}\`。\n${spec.presets ? `- 服务商预设：${spec.presets.map((preset) => `${preset.label}（\`${preset.baseUrl}\`）`).join("、")}。\n` : ""}${spec.legacyAliases ? `- 旧 ID（仍可解析到本接口）：${spec.legacyAliases.map((alias) => `\`${alias}\``).join("、")}。\n` : ""}- 能力：\`${spec.capability}\`。\n- 默认 Base URL：\`${spec.baseUrl}\`。\n- 鉴权驱动：\`${spec.auth?.type || "默认"}\`。\n- 创建：\`${spec.create.method} ${spec.create.path || "动态路径"}\`。\n${spec.agent ? `- Agent：\`${spec.agent.method} ${spec.agent.path || "动态路径"}\`。\n` : ""}${spec.poll ? `- 查询：\`${spec.poll.method} ${spec.poll.path}\`。\n` : "- 生命周期：同步响应。\n"}${spec.cancel ? `- 取消：\`${spec.cancel.method} ${spec.cancel.path}\`。\n` : ""}\n## 配置字段\n\n| 字段 | 类型 | 必填 | 含义 |\n| --- | --- | --- | --- |\n${configRows}\n\n## 统一字段映射\n\n| 统一字段 | 类型 | 必填 | 上游映射 | 说明 |\n| --- | --- | --- | --- | --- |\n${rows}\n\n## 上游请求模板逐字段清单\n\n下表由插件请求模板生成，覆盖 body、query、headers 和 multipart 文件声明中的每个字段。\n\n| 上游位置 | 值或转换表达式 |\n| --- | --- |\n${operationRows || "| `create` | 无请求字段 |"}\n\n## Provider 扩展键\n\n${optionRows}\n\n动态模型或工作流允许使用文档声明的完整 \`parameters/input/extra_body\` 对象；该对象是协议本身的开放 schema，不会被宿主裁剪。\n\n## 响应映射逐字段清单\n\n| 映射位置 | 上游路径或转换表达式 |\n| --- | --- |\n${mappedResponseRows || "| `response` | 无显式映射 |"}\n\n## 响应与错误\n\n插件把上游 task/status/text/media/usage 映射为统一结果。临时媒体 URL 标记为 ephemeral，由宿主立即下载持久化。${errorSemantics}\n\n## 兼容边界\n\n${spec.notes || "该包只代表上述线协议 profile；同一品牌的其他 endpoint、云区域或网关包装必须使用独立插件，不能根据模型名猜测。"}\n`;
+  return `# ${spec.name} 接口字段\n\n${spec.docsIntro ? `${spec.docsIntro}\n\n` : ""}## 协议身份\n\n- 插件 ID：\`${spec.id}\`。\n- Provider ID：\`${spec.providerId}\`。\n${spec.presets ? `- 服务商预设：${spec.presets.map((preset) => `${preset.label}（\`${preset.baseUrl}\`）`).join("、")}。\n` : ""}${spec.legacyAliases ? `- 旧 ID（仍可解析到本接口）：${spec.legacyAliases.map((alias) => `\`${alias}\``).join("、")}。\n` : ""}- 能力：\`${spec.capability}\`。\n- 默认 Base URL：\`${spec.baseUrl}\`。\n- 鉴权驱动：\`${spec.auth?.type || "默认"}\`。\n- 创建：\`${spec.create.method} ${spec.create.path || "动态路径"}\`。\n${spec.models ? `- 模型目录：\`${spec.models.method} ${spec.models.path || "动态路径"}\`。\n` : ""}${spec.agent ? `- Agent：\`${spec.agent.method} ${spec.agent.path || "动态路径"}\`。\n` : ""}${spec.poll ? `- 查询：\`${spec.poll.method} ${spec.poll.path}\`。\n` : "- 生命周期：同步响应。\n"}${spec.cancel ? `- 取消：\`${spec.cancel.method} ${spec.cancel.path}\`。\n` : ""}\n## 配置字段\n\n| 字段 | 类型 | 必填 | 含义 |\n| --- | --- | --- | --- |\n${configRows}\n\n## 统一字段映射\n\n| 统一字段 | 类型 | 必填 | 上游映射 | 说明 |\n| --- | --- | --- | --- | --- |\n${rows}\n\n## 上游请求模板逐字段清单\n\n下表由插件请求模板生成，覆盖 method、path、路径前缀、originPath、contentType、body、query、headers 和 multipart 文件声明中的每个字段。\n\n| 上游位置 | 值或转换表达式 |\n| --- | --- |\n${operationRows || "| `create` | 无请求字段 |"}\n\n## Provider 扩展键\n\n${optionRows}\n\n动态模型或工作流允许使用文档声明的完整 \`parameters/input/extra_body\` 对象；该对象是协议本身的开放 schema，不会被宿主裁剪。\n\n## 响应映射逐字段清单\n\n| 映射位置 | 上游路径或转换表达式 |\n| --- | --- |\n${mappedResponseRows || "| `response` | 无显式映射 |"}\n\n## 响应与错误\n\n插件把上游 task/status/text/media/usage 映射为统一结果。临时媒体 URL 标记为 ephemeral，由宿主立即下载持久化。${errorSemantics}\n\n## 兼容边界\n\n${spec.notes || "该包只代表上述线协议 profile；同一品牌的其他 endpoint、云区域或网关包装必须使用独立插件，不能根据模型名猜测。"}\n`;
 }
 
 const requestedPackageIDs = new Set(process.argv.slice(2).map((value) => value.trim()).filter(Boolean));
@@ -1240,13 +1250,65 @@ if (requestedPackageIDs.size > 0 && selectedSpecs.length !== requestedPackageIDs
   throw new Error(`unknown protocol package id(s): ${missing.join(", ")}`);
 }
 
+const apiVersionRank = new Map([
+  ["luckytv.plugin/v1", 1],
+  ["luckytv.plugin/v2", 2],
+  ["luckytv.plugin/v3", 3]
+]);
+
+function versionParts(value) {
+  return String(value ?? "").split(".").map((part) => {
+    const parsed = Number.parseInt(part, 10);
+    return Number.isFinite(parsed) ? parsed : 0;
+  });
+}
+
+function compareVersions(left, right) {
+  const a = versionParts(left);
+  const b = versionParts(right);
+  for (let index = 0; index < Math.max(a.length, b.length); index += 1) {
+    const difference = (a[index] || 0) - (b[index] || 0);
+    if (difference !== 0) return difference;
+  }
+  return 0;
+}
+
+// Hand-maintained manifests can be ahead of these generator specs (see the
+// Seedream 5.5, Kling and Luma contracts). Generating all packages must never
+// replace them with older provider bodies or versions.
+function isAheadOfGenerator(existing, generated) {
+  const existingAPI = apiVersionRank.get(existing.apiVersion) || 0;
+  const generatedAPI = apiVersionRank.get(generated.apiVersion) || 0;
+  if (existingAPI > generatedAPI) return true;
+  const versionDifference = compareVersions(existing.version, generated.version);
+  if (versionDifference > 0) return true;
+  if (versionDifference === 0 && JSON.stringify(existing.contributes) !== JSON.stringify(generated.contributes)) return true;
+  return false;
+}
+
+let preserved = 0;
 for (const spec of selectedSpecs) {
   const dir = join(root, spec.id);
+  const manifestPath = join(dir, "manifest.json");
+  const manifest = manifestFor(spec);
+  let existing = null;
+  try {
+    existing = JSON.parse(await readFile(manifestPath, "utf8"));
+  } catch (error) {
+    if (error?.code !== "ENOENT") throw error;
+  }
+  // Explicit IDs select which packages to inspect, but never bypass safety:
+  // an existing manifest ahead of the generator is always preserved.
+  if (existing && isAheadOfGenerator(existing, manifest)) {
+    preserved += 1;
+    console.log(`preserved ${spec.id}: committed manifest is ahead of generator specs`);
+    continue;
+  }
   await mkdir(join(dir, "docs"), { recursive: true });
-  await writeFile(join(dir, "manifest.json"), JSON.stringify(manifestFor(spec), null, 2) + "\n");
+  await writeFile(manifestPath, JSON.stringify(manifest, null, 2) + "\n");
   await writeFile(join(dir, "README.md"), `# ${spec.name}\n\n该目录是 LuckyTV 声明式协议插件源码。后端从生成的 \`${spec.id}.luckytv-plugin\` 包加载，不依赖系统内置 \`host:\` 适配器。\n\n本插件由 LuckyTV Contributors 维护，用于适配 ${spec.vendor} 相关服务接口；不表示 LuckyTV 与该服务商存在隶属、授权或合作关系。\n\n完整接口见 [docs/interface.md](docs/interface.md)。\n`);
   await writeFile(join(dir, "docs", "interface.md"), docsFor(spec));
 }
 
-console.log(`generated ${selectedSpecs.length} protocol packages`);
+console.log(`generated ${selectedSpecs.length - preserved} protocol packages; preserved ${preserved} ahead-of-generator manifests`);
 await import("./embed-documentation.mjs");

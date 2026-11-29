@@ -27,6 +27,7 @@
               "name": { "type": "string" },
               "type": { "type": "string" },
               "label": { "type": "string" },
+              "description": { "type": "string" },
               "required": { "type": "boolean" },
               "secret": { "type": "boolean" },
               "default": {}
@@ -131,6 +132,18 @@
         },
         "variables": { "type": "array" },
         "create": { "$ref": "#/$defs/operation" },
+        "models": { "$ref": "#/$defs/operation", "description": "读取服务当前可用模型的目录请求。" },
+        "modelsResponse": {
+          "type": "object",
+          "required": ["items", "id"],
+          "properties": {
+            "items": { "description": "响应中模型数组的表达式。" },
+            "id": { "description": "以 model 为根的模型 ID 表达式。" },
+            "displayName": { "description": "以 model 为根的可选显示名表达式。" },
+            "capability": { "description": "以 model 为根的可选能力表达式。" }
+          },
+          "additionalProperties": false
+        },
         "agent": { "$ref": "#/$defs/operation" },
         "poll": { "$ref": "#/$defs/operation" },
         "cancel": { "$ref": "#/$defs/operation" },

@@ -39,7 +39,7 @@ const BUILTIN_SIGNATURE_PROTOCOLS: Record<string, string> = {
 const ARK_AGENT_PLAN_PROTOCOLS = new Set(["volcengine-ark-agent-plan-video", "volcengine-ark-agent-plan-image"]);
 const ARK_NATIVE_PROTOCOLS = new Set(["volcengine-ark-video", "volcengine-ark-image"]);
 
-const STANDARD_KEY_HELP = "选择无鉴权协议（例如 Ollama）后可以留空。读取模型目录仍需要密钥。";
+const STANDARD_KEY_HELP = "选择无鉴权协议（例如 Ollama）后可以留空；读取模型目录时是否需要密钥由协议决定。";
 const ARK_KEY_HELP = "方舟有两类 Key，不能混用：普通方舟 Key 配 /api/v3，Agent Plan 专属 Key 配 /api/plan/v3，一个连接只填一种。选好模型和协议后，这里会写明填哪一种。";
 const ARK_AGENT_PLAN_HELP = "只填 Agent Plan 专属 Key。填成普通方舟 Key 会调用失败，还可能多扣费。";
 const ARK_NATIVE_HELP = "普通方舟 Key，用于方舟原生接口（/api/v3）。Agent Plan 专属 Key 不要填在这里。";

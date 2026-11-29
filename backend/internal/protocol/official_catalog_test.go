@@ -17,6 +17,28 @@ const (
 	manifestDocumentationPlaceholder = "<当前插件的完整 documentation，由 README.md 与 docs/interface.md 拼接而成；为避免 JSON 递归，此处不重复展开正文。>"
 )
 
+func TestOfficialOllamaPackageExposesModelCatalog(t *testing.T) {
+	adapter := officialPackageAdapter(t, "ollama-chat.luckytv-plugin", "ollama-chat")
+	catalog, ok := adapter.(ModelCatalogAdapter)
+	if !ok || !catalog.ModelCatalogAvailable() {
+		t.Fatalf("ollama adapter does not expose a model catalog: %#v", adapter)
+	}
+	spec, err := catalog.BuildModelCatalog(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if spec.Method != "GET" || spec.Path != "/api/tags" || !spec.OriginPath || spec.Auth.Type != "none" {
+		t.Fatalf("ollama catalog request = %#v", spec)
+	}
+	models, err := catalog.ParseModelCatalog(context.Background(), []byte(`{"models":[{"name":"llama3:latest","model":"llama3"},{"name":"","model":"qwen2"},{"name":"llama3:latest"}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(models) != 2 || models[0].ID != "llama3:latest" || models[1].ID != "qwen2" || models[0].Capability != CapabilityText {
+		t.Fatalf("ollama models = %#v", models)
+	}
+}
+
 func TestOfficialProtocolPackagesAreSelfContainedDeclarativePlugins(t *testing.T) {
 	paths, err := filepath.Glob(filepath.Join("..", "..", "..", "plugin-packages", "*.luckytv-plugin"))
 	if err != nil {

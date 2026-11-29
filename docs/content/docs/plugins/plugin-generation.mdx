@@ -99,6 +99,28 @@ description: 用 JSON 或 JS 把图片、视频、音频和文本服务接进 Lu
 | 失败 | `failed`、`fail`、`failure`、`error`、`expired` |
 | 已取消 | `cancelled`、`canceled`、`aborted` |
 
+### 自动列出模型
+
+服务有列出模型的接口时，加 `models` 和 `modelsResponse`。用户点「读取模型」时，LuckyTV 先按 `models` 发请求，再用 `modelsResponse` 把返回内容读成模型列表：
+
+```json
+{
+  "models": { "method": "GET", "path": "/api/tags", "originPath": true },
+  "modelsResponse": {
+    "items": { "$ref": "response.models" },
+    "id": { "$coalesce": [{ "$ref": "model.name" }, { "$ref": "model.model" }] },
+    "displayName": { "$coalesce": [{ "$ref": "model.name" }, { "$ref": "model.model" }] },
+    "capability": "text"
+  }
+}
+```
+
+- `items` 指向响应里的模型数组，表达式根是 `response`；数组里每一项在 `id`、`displayName`、`capability` 里通过 `model.*` 读取。
+- `id` 必填；空 ID 和重复 ID 会被丢掉，结果按 ID 排序。
+- `capability` 可选，只接一种能力的协议不写时会用协议自己的 `capabilities`。
+- `models` 的请求写法、鉴权和 `create` 相同。返回内容不需要是 OpenAI 的 `data` 或 Gemini 的 `models` 数组。
+- 不写 `models` 时，用户仍然手动添加模型 ID。
+
 ### 生成服务的字段
 
 | 字段 | 用途 |
@@ -109,6 +131,8 @@ description: 用 JSON 或 JS 把图片、视频、音频和文本服务接进 Lu
 | `baseUrl` | 默认服务地址，用户可以改 |
 | `auth` | 怎么带密钥，见下表 |
 | `create` | 提交请求 |
+| `models` | 读取服务当前可用的模型，见[自动列出模型](#自动列出模型) |
+| `modelsResponse` | 怎么把模型目录响应读成模型 ID、显示名和能力 |
 | `poll` | 查进度 |
 | `result` | 任务完成后，结果要单独请求时写 |
 | `response` | 怎么读返回内容 |
@@ -131,7 +155,7 @@ description: 用 JSON 或 JS 把图片、视频、音频和文本服务接进 Lu
 
 ### 请求的字段
 
-`create`、`poll`、`result` 的写法相同。
+`create`、`models`、`poll`、`result` 的写法相同。
 
 | 字段 | 用途 |
 | --- | --- |
@@ -343,7 +367,7 @@ export async function query(taskId, request, ctx) {
 
 ### 列出模型
 
-再导出一个 `models(ctx)`，用户点「读取模型」时 LuckyTV 就会调用它，`ctx.config` 是用户刚填的地址和 Key：
+用 JS 接入时，导出 `models(ctx)` 提供模型列表；JSON 接口用上面的 `models` / `modelsResponse`，两者不要混用。用户点「读取模型」时 LuckyTV 就会调用它，`ctx.config` 是用户刚填的地址和 Key：
 
 ```js
 export async function models(ctx) {

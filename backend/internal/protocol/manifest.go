@@ -287,7 +287,7 @@ func ValidateManifest(manifest Manifest) error {
 			continue
 		}
 		requiresV3 := len(provider.Variables) > 0 || provider.Response.Stream != nil || provider.Response.DetectImageMIME || provider.MediaUpload != nil
-		for _, operation := range []*ManifestOperation{&provider.Create, provider.Poll, provider.Cancel, provider.Result, provider.Agent} {
+		for _, operation := range []*ManifestOperation{&provider.Create, provider.Models, provider.Poll, provider.Cancel, provider.Result, provider.Agent} {
 			requiresV3 = requiresV3 || (operation != nil && operation.DefaultPathPrefix != "")
 		}
 		if strings.TrimSpace(manifest.APIVersion) != "luckytv.plugin/v3" && requiresV3 {
@@ -299,7 +299,7 @@ func ValidateManifest(manifest Manifest) error {
 			}
 		}
 		var expressions []any
-		for _, operation := range []*ManifestOperation{&provider.Create, provider.Poll, provider.Cancel, provider.Result, provider.Agent} {
+		for _, operation := range []*ManifestOperation{&provider.Create, provider.Models, provider.Poll, provider.Cancel, provider.Result, provider.Agent} {
 			if operation != nil {
 				expressions = append(expressions, operation.Body)
 			}
@@ -317,6 +317,16 @@ func ValidateManifest(manifest Manifest) error {
 		}
 		if err := validateManifestOperation(provider.Create); err != nil {
 			return fmt.Errorf("provider %q create operation: %w", provider.ID, err)
+		}
+		if provider.Models != nil {
+			if err := validateManifestOperation(*provider.Models); err != nil {
+				return fmt.Errorf("provider %q models operation: %w", provider.ID, err)
+			}
+			if provider.ModelsResponse == nil || provider.ModelsResponse.Items == nil || provider.ModelsResponse.ID == nil {
+				return fmt.Errorf("provider %q models operation requires modelsResponse.items and modelsResponse.id mappings", provider.ID)
+			}
+		} else if provider.ModelsResponse != nil {
+			return fmt.Errorf("provider %q modelsResponse requires a models operation", provider.ID)
 		}
 		if provider.Agent != nil {
 			if err := validateManifestOperation(*provider.Agent); err != nil {
@@ -411,6 +421,8 @@ func normalizeManifestForProvider(manifest *Manifest, index int) error {
 	manifest.Poll = provider.Poll
 	manifest.Cancel = provider.Cancel
 	manifest.ResultOperation = provider.Result
+	manifest.Models = provider.Models
+	manifest.ModelsResponse = provider.ModelsResponse
 	manifest.Response = provider.Response
 	manifest.AgentResponse = provider.AgentResponse
 	manifest.Auth = provider.Auth
@@ -491,6 +503,76 @@ func (a manifestAdapter) BuildCreate(_ context.Context, c RequestContext) (Reque
 	}
 	applyManifestBodyFields(a.manifest.Metadata.ID, &spec, c.Request)
 	return spec, nil
+}
+func (a manifestAdapter) ModelCatalogAvailable() bool {
+	return a.manifest.Models != nil && a.manifest.ModelsResponse != nil
+}
+func (a manifestAdapter) BuildModelCatalog(_ context.Context) (RequestSpec, error) {
+	if !a.ModelCatalogAvailable() {
+		return RequestSpec{}, unavailable(a.Metadata())
+	}
+	request := GenerationRequest{}
+	workflow := manifestWorkflowValues(a.manifest, request)
+	variables, err := manifestRequestVariables(a.manifest.Variables, request, workflow)
+	if err != nil {
+		return RequestSpec{}, err
+	}
+	return buildManifestOperation(*a.manifest.Models, a.manifest.Auth, request, "", variables, workflow)
+}
+func (a manifestAdapter) ParseModelCatalog(_ context.Context, body []byte) ([]CatalogModel, error) {
+	if !a.ModelCatalogAvailable() {
+		return nil, unavailable(a.Metadata())
+	}
+	payload, err := decodeObject(body)
+	if err != nil {
+		return nil, err
+	}
+	mapping := a.manifest.ModelsResponse
+	env := map[string]any{"response": payload}
+	itemsValue, err := evaluateManifestValue(mapping.Items, env)
+	if err != nil {
+		return nil, fmt.Errorf("evaluate models response items: %w", err)
+	}
+	entries, ok := itemsValue.([]any)
+	if !ok {
+		return nil, fmt.Errorf("models response mapping must resolve to an array")
+	}
+	models := make([]CatalogModel, 0, len(entries))
+	seen := make(map[string]struct{}, len(entries))
+	fallback := ""
+	if len(a.manifest.Metadata.Categories) == 1 {
+		fallback = string(a.manifest.Metadata.Categories[0])
+	}
+	for _, entry := range entries {
+		itemEnv := cloneManifestEnv(env)
+		itemEnv["model"] = entry
+		idValue, err := evaluateManifestValue(mapping.ID, itemEnv)
+		if err != nil {
+			return nil, fmt.Errorf("evaluate model id: %w", err)
+		}
+		id := strings.TrimSpace(manifestString(idValue))
+		if id == "" {
+			continue
+		}
+		if _, exists := seen[id]; exists {
+			continue
+		}
+		seen[id] = struct{}{}
+		nameValue, err := evaluateManifestValue(mapping.DisplayName, itemEnv)
+		if err != nil {
+			return nil, fmt.Errorf("evaluate model display name: %w", err)
+		}
+		capabilityValue, err := evaluateManifestValue(mapping.Capability, itemEnv)
+		if err != nil {
+			return nil, fmt.Errorf("evaluate model capability: %w", err)
+		}
+		capability := Capability(strings.TrimSpace(manifestString(capabilityValue)))
+		if capability == "" {
+			capability = Capability(fallback)
+		}
+		models = append(models, CatalogModel{ID: id, DisplayName: strings.TrimSpace(manifestString(nameValue)), Capability: capability})
+	}
+	return models, nil
 }
 func (a manifestAdapter) ParseCreate(_ context.Context, body []byte) (CreateResult, error) {
 	if a.manifest.Response.BinaryPayload {
@@ -1543,4 +1625,3 @@ func reflectValueIsZero(value any) bool {
 		return false
 	}
 }
-

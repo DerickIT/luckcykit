@@ -13,6 +13,14 @@ type Adapter interface {
 	BuildCancel(context.Context, PollContext) (RequestSpec, error)
 }
 
+// ModelCatalogAdapter optionally exposes a declarative model discovery operation.
+type ModelCatalogAdapter interface {
+	Metadata() Metadata
+	ModelCatalogAvailable() bool
+	BuildModelCatalog(context.Context) (RequestSpec, error)
+	ParseModelCatalog(context.Context, []byte) ([]CatalogModel, error)
+}
+
 // AgentAdapter is the optional protocol surface for tool-capable text calls.
 // The host still owns credentials and outbound policy; a plugin only
 // maps the platform's agent request into the provider payload and parses the
@@ -68,7 +76,14 @@ type UnavailableAdapter struct {
 	Info Metadata
 }
 
-func (a UnavailableAdapter) Metadata() Metadata { return a.Info }
+func (a UnavailableAdapter) Metadata() Metadata          { return a.Info }
+func (a UnavailableAdapter) ModelCatalogAvailable() bool { return false }
+func (a UnavailableAdapter) BuildModelCatalog(context.Context) (RequestSpec, error) {
+	return RequestSpec{}, unavailable(a.Info)
+}
+func (a UnavailableAdapter) ParseModelCatalog(context.Context, []byte) ([]CatalogModel, error) {
+	return nil, unavailable(a.Info)
+}
 
 func (a UnavailableAdapter) BuildCreate(context.Context, RequestContext) (RequestSpec, error) {
 	return RequestSpec{}, unavailable(a.Info)

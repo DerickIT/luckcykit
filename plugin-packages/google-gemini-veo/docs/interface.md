@@ -1,9 +1,5 @@
 # Google Gemini Veo 接口字段
 
-> 官方服务状态：Google 已停止 Gemini API 的 Veo 预览模型（`veo-3.1-*-preview`、`veo-3.1-lite-generate-preview` 于 2026-10-22 关闭），Veo 3.0 与 2.0 的正式模型也于 2026-06-30 关闭，官方建议改用 Gemini Omni Flash（接口不同，本协议不覆盖）。
-> 因此这条协议只在两类情况下可用：仍把同名 `predictLongRunning` 接口转发出去的第三方中转；或尚未关闭的模型与区域。用普通 Gemini API Key 直接生成 Veo 视频不保证可用。
-> 本协议按原样保留，不因官方停用而删除，也不代表官方链路仍在服务。
-
 ## 协议身份
 
 - 插件 ID：`google-gemini-veo`。
@@ -38,7 +34,7 @@
 
 ## 上游请求模板逐字段清单
 
-下表由插件请求模板生成，覆盖 body、query、headers 和 multipart 文件声明中的每个字段。
+下表由插件请求模板生成，覆盖 method、path、路径前缀、originPath、contentType、body、query、headers 和 multipart 文件声明中的每个字段。
 
 | 上游位置 | 值或转换表达式 |
 | --- | --- |
@@ -89,7 +85,7 @@
 <!-- LUCKYTV_PLUGIN_MANIFEST_START -->
 ## Manifest 完整接口定义
 
-以下 JSON 与插件包内实际 `manifest.json` 逐字段一致，覆盖插件身份、权限、配置、鉴权、参数、校验、创建、Agent、查询、取消、结果下载、响应和 Agent 响应映射。`documentation` 字段的值就是当前完整文档；为避免文档在自身内部无限递归，JSON 中仅用等义占位文本表示正文。
+以下 JSON 与插件包内实际 `manifest.json` 逐字段一致，覆盖插件身份、权限、配置、鉴权、参数、校验、创建、模型目录、Agent、查询、取消、结果下载、响应和 Agent 响应映射。`documentation` 字段的值就是当前完整文档；为避免文档在自身内部无限递归，JSON 中仅用等义占位文本表示正文。
 
 ```json
 {

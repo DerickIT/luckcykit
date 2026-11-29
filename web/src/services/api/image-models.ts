@@ -95,7 +95,7 @@ export async function fetchChannelModels(channel: ModelChannel, viaBackend = fal
             headers: channel.headers,
             channelId: managed ? channel.id : undefined,
             credentialRef: managed ? "luckytv" : undefined,
-            // 渠道用插件 JS 接口时，后端改由插件列出模型。
+            // 渠道由插件 JS 或声明式 models 操作读取模型目录时，后端不请求通用 /models。
             protocol: channel.interfaceType || undefined,
         }, { timeout: 30_000, signal });
         if (managed && connectionEpoch !== getLuckyTVConnectionEpoch()) throw new LuckyTVConnectionChangedError();
