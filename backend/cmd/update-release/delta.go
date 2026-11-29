@@ -130,7 +130,7 @@ func (d *deltaFlags) Set(value string) error {
 }
 
 func attachDeltaAssets(
-	version, downloadBase, domesticBase string,
+	version, downloadBase string,
 	built map[string]platformAsset,
 	deltas map[string]map[string]string,
 ) error {
@@ -169,7 +169,7 @@ func attachDeltaAssets(
 			if err != nil {
 				return err
 			}
-			urls, err := buildSchema2URLs(version, expectedName, downloadBase, domesticBase)
+			urls, err := buildSchema2URLs(version, expectedName, downloadBase)
 			if err != nil {
 				return fmt.Errorf("%s delta: %w", platform, err)
 			}

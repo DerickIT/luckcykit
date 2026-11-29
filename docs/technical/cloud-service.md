@@ -1,12 +1,12 @@
 # 好运TV云服务技术设计
 
-- 状态：持续更新的技术设计；当前产品范围见 [需求 004](../requirements/004-cloud-hosted-model-oneapi.md)，历史讨论见 [需求 001](../requirements/001-wechat-auth-hosted-model-service.md)。
-- 本地沙箱仍使用 loopback SQLite 与邮箱 OTP；生产配置已要求 PostgreSQL、微信 OAuth 登录（桌面回环交接）和显式 `LUCKYTV_CLOUD_ALLOWED_ORIGINS` 白名单，缺项时启动即失败。邮箱 OTP/API、OneAPI 固定 Chat Completions 数据面、任务预留/usage 结算及 admin bootstrap/session/RBAC 基础已实现并由 fake/行为测试验证。SMTP、OneAPI、模型、支付未真实联调；管理员运营 API 与生产部署仍未完成。
+- 状态：持续更新的技术设计；总路线见 [需求 008](../requirements/008-luckytv-app-newapi-plan-one.md)，基础闭环见 [需求 004](../requirements/004-cloud-hosted-model-oneapi.md)，生产身份与部署边界见 [需求 005](../requirements/005-wechat-cloud-production.md)，历史讨论见 [需求 001](../requirements/001-wechat-auth-hosted-model-service.md)。
+- 本地沙箱仍使用 loopback SQLite 与邮箱 OTP；生产配置已要求 PostgreSQL、微信 OAuth 登录（桌面回环交接）和显式 `LUCKYTV_CLOUD_ALLOWED_ORIGINS` 白名单，缺项时启动即失败。邮箱 OTP/API、固定 OpenAI-compatible Chat Completions 数据面、任务预留/usage 结算及 admin bootstrap/session/RBAC 基础已实现并由 fake/行为测试验证。真实 NewAPI、模型、SMTP、支付未联调；管理员运营 API、完整客户端任务接入与生产部署仍未完成。
 - 上位文档：[架构方案](cloud-service-architecture.md)。
 
 ## 1. 技术边界
 
-本设计只规定服务间和领域合同，不锁定尚未确认的数据库、云厂商、微信授权产品或支付宝产品。建议采用独立云服务入口和云数据存储；不要复用桌面 `workspace` 数据库作为云账号库。沿用 Go 生态与现有 Provider/Protocol 概念是否合适，需以云部署和依赖验证后决定。
+本设计只规定服务间和领域合同，不把真实支付、生产部署或 NewAPI 联调写成已完成。Cloud 使用独立云服务入口和云数据存储，不复用桌面 `workspace` 数据库作为云账号库。生产身份以微信 UnionID 为准；邮箱 OTP 只用于 loopback 沙箱/测试。产品称为自建 NewAPI，当前代码中的 OneAPI 配置名表示固定的 OpenAI-compatible 上游数据面。
 
 建议调用层次：
 
@@ -42,26 +42,28 @@ HTTP/router -> handler/DTO -> application use case
 
 ### Catalog、Orders、Ledger
 
-| 操作 | 草案端点 | 说明 |
+| 操作 | 当前/规划端点 | 说明 |
 | --- | --- | --- |
-| 查询模型目录 | `GET /api/v1/catalog/models` | 返回登录可用模型、能力和展示信息；不含上游密钥 |
-| 查询额度商品 | `GET /api/v1/catalog/credit-products` | 服务端权威金额、币种、额度、有效期 |
-| 创建支付订单 | `POST /api/v1/payment/orders` | 客户端传 product ID 和支付方式，不传可信金额 |
-| 查询订单 | `GET /api/v1/payment/orders/{id}` | 当前账号归属校验 |
-| 支付通知 | `POST /api/v1/payment/notifications/{provider}` | 验签、幂等、金额/币种核对；返回平台要求的确认格式 |
-| 退款/冲正 | 内部管理端点待定 | 强权限、幂等并生成反向账本记录 |
-| 查询额度汇总/明细 | `GET /api/v1/credits`、`/entries` | 服务端账本投影，明细分页 |
+| 查询模型目录 | `GET /api/v1/models`（当前实现） | 返回登录可用模型、能力和展示信息；不含上游密钥或内部模型 ID |
+| 查询额度商品 | 沙箱/规划接口 | 服务端权威金额、币种、额度、有效期；生产商品管理尚未开放 |
+| 创建支付订单 | `POST /api/v1/orders`（当前沙箱合同） | 客户端传 product ID 和支付方式，不传可信金额 |
+| 查询订单 | `GET /api/v1/orders`（当前实现） | 当前账号归属校验 |
+| 支付通知 | 生产接口待实现 | 验签、幂等、金额/币种核对；当前只验证沙箱支付合同 |
+| 退款/冲正 | 内部管理端点待定 | 强权限、幂等并生成反向账本记录；当前未开放 |
+| 查询额度汇总/明细 | `GET /api/v1/ledger`（当前实现） | 服务端账本投影；生产分页和运营查询仍需完善 |
 
 ### Hosted model tasks
 
-| 操作 | 草案端点 | 说明 |
+| 操作 | 当前/规划端点 | 说明 |
 | --- | --- | --- |
-| 提交托管生成 | `POST /api/v1/model-tasks` | 会话授权、模型权限、幂等键和额度预留 |
-| 查询任务 | `GET /api/v1/model-tasks/{id}` | 账号归属、状态与结果引用校验 |
-| 取消任务 | `POST /api/v1/model-tasks/{id}/cancel` | 仅在供应商支持时取消上游；返回结算状态 |
-| 查询用量 | `GET /api/v1/usage` | 只返回用户有权查看的用量/费用摘要 |
+| 提交托管生成 | `POST /api/v1/model-tasks`（当前实现） | 会话授权、公开模型 ID、幂等键和额度预留；当前只支持文本消息和受限输出长度 |
+| 查询任务 | `GET /api/v1/model-tasks/{id}`（当前实现） | 账号归属、状态与结果引用校验 |
+| 取消任务 | 规划接口 | 当前没有取消上游请求的生产合同 |
+| 查询用量 | 规划接口 | 当前结算记录由任务状态和账本基础承载 |
 
-桌面本地任务 API 和云端任务 API 不共用本地 owner token。具体任务流式传输方式（轮询/SSE）待网络环境和部署选择后确定。
+Cloud 通过服务端固定配置把公开模型 ID 映射到 NewAPI 内部模型，并调用固定 `/v1/chat/completions` 数据面。客户端不能提交上游 URL、Key、内部模型 ID、渠道或价格。图片、音频和视频必须使用独立适配器；当前文本 `modelgateway` 不代表媒体能力已经实现。
+
+桌面本地任务 API 和云端任务 API 不共用本地 owner token。当前任务是数据库队列加后台同步 HTTP 调用，没有 SSE、上游异步媒体轮询或结果对象存储合同。超时、5xx、缺失或不可信 usage 进入 `pending-reconciliation`，不得自动重新提交。
 
 ## 3. 核心数据模型草案
 
@@ -76,8 +78,8 @@ HTTP/router -> handler/DTO -> application use case
 - `payment_orders`: 订单 ID、account ID、product snapshot、应付金额/币种、状态、过期时间、幂等键。
 - `payment_events`: provider event ID、订单 ID、验证结果、通知摘要、到达/处理时间；provider event ID 唯一。
 - `ledger_entries`: account ID、分录类型、数量、币种/单位、关联订单或任务、幂等键、冲正引用、创建时间；追加写，不覆盖历史。
-- `model_tasks`: account ID、client idempotency key、模型/价格版本、状态、额度预留、供应商 request reference、结果引用与时间戳。
-- `usage_records`: task ID、供应商 usage、计量单位、成本快照、结算状态；不存不必要的提示词/素材原文。
+- `model_tasks`: account ID、client idempotency key、公开模型 ID、服务端上游模型引用、适配器/模态、价格版本、状态、额度预留、供应商 request reference、结果引用与时间戳。
+- `usage_records`: task ID、供应商 usage、usage 来源/可信度、计量单位、成本快照、结算状态；不存不必要的提示词/素材原文、NewAPI 管理信息或供应商凭据。
 - `audit_events`: 操作者、动作、对象、结果、脱敏上下文和追踪 ID。
 
 跨账号对象读取必须由服务端按 `account_id` 约束；不可把随机 ID 当唯一授权措施。
@@ -112,8 +114,8 @@ Credit reservation: none -> reserved -> settled
 - OAuth 的 state/临时码随机、短期、单次使用；回调精确验证已登记应用和 URL，不使用客户端提供的任意回调地址。
 - 云会话需短期访问凭据与可撤销刷新机制；客户端存储使用平台安全能力，具体跨平台方案评估后定。服务端存储凭据时优先存哈希/轮换材料。
 - 支付通知验签、金额/币种/商户/订单核对由服务端完成；通知重复、乱序和延迟都有状态处理。
-- 上游密钥经云端秘密管理读取；日志、trace、诊断和错误信息不得包含密钥、完整支付凭据、OAuth code 或不必要个人数据。
-- 模型代理应限制账号/模型/费用权限；用户提交的渠道、URL、header 不得进入托管上游凭据路径。托管 Provider 使用服务端固定配置，不开放任意 URL 代理。
+- 上游密钥经云端秘密管理读取；日志、trace、诊断和错误信息不得包含密钥、完整支付凭据、OAuth code 或不必要个人数据。NewAPI 管理 Key 不进入 Cloud 客户请求和普通任务记录。
+- 模型代理应限制账号/模型/费用权限；用户提交的渠道、URL、header 不得进入托管上游凭据路径。托管 Provider 使用服务端固定配置，不开放任意 URL 代理；公开模型 ID 必须重新由 Cloud 目录解析。
 - 所有运营性加额度、退款、冻结和账号封禁操作需强权限、理由、幂等保护及审计记录。
 - 生产部署前完成威胁建模、备份恢复、账务对账、密钥轮换、监控告警和沙箱端到端验收。
 
@@ -128,9 +130,9 @@ Credit reservation: none -> reserved -> settled
 
 ## 8. 尚待设计决定
 
-- 已确认云服务在本仓库 `backend/cmd/cloud` 与 `backend/internal/cloud` 内独立部署，拥有独立组合根、配置和云专属数据边界；沙箱使用独立 SQLite 文件，仅用于开发/测试。生产部署与数据存储产品仍待决策。
+- 已确认云服务在本仓库 `backend/cmd/cloud` 与 `backend/internal/cloud` 内独立部署，拥有独立组合根、配置和云专属数据边界；沙箱使用独立 SQLite 文件，仅用于开发/测试。自建 NewAPI 作为独立受控上游，Cloud 只使用固定数据面。
 - 微信开放平台应用类型与授权回调详细协议；桌面端凭据安全存储方案。
-- 支付宝签约产品和 SDK/验签组件；微信支付是否纳入首期。
+- 微信支付验签、退款/冲正、商品后台和运营对账接口。
 - 额度计量单位、价格快照规则、退款余额不足策略和保留期限。
 - 模型任务数据/生成内容是否经过云服务、存储期限和用户删除/导出机制。
-- 是否需要 SSE、消息队列、对象存储；优先在确认真实并发和运维条件后决定，不为架构完整性预先引入。
+- 图片/音频/视频适配器、SSE、消息队列、对象存储和上游异步任务合同；优先在确认真实并发和运维条件后决定，不为架构完整性预先引入。

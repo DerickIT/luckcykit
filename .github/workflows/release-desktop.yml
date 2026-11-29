@@ -23,15 +23,7 @@ permissions:
 env:
   GOTOOLCHAIN: local
   CANONICAL_RELEASE_REPOSITORY: ${{ vars.LUCKYTV_RELEASE_REPOSITORY || github.repository }}
-  DEPTH_RUNTIME_REPOSITORY: ${{ vars.LUCKYTV_DEPTH_RUNTIME_REPOSITORY || github.repository }}
-  LUCKYTV_UPDATER_FEED_URL: https://updates.luckyapi.com/luckytv/desktop-update-v2.json
-  UPDATER_DOWNLOAD_BASE: https://updates.luckyapi.com/luckytv
-  RELEASE_ENDPOINT: ${{ vars.LUCKYTV_R2_ENDPOINT }}
-  RELEASE_REGION: auto
-  RELEASE_BUCKET: luckytv-releases
-  LEGACY_COS_ENDPOINT: https://cos.ap-guangzhou.myqcloud.com
-  LEGACY_COS_REGION: ap-guangzhou
-  LEGACY_COS_BUCKET: luckytv-components-1481187348
+  UPDATER_DOWNLOAD_BASE: https://github.com/${{ github.repository }}/releases/download
 
 jobs:
   preflight:
@@ -54,13 +46,8 @@ jobs:
             echo "Desktop updater releases can only be dispatched from main. Current ref: ${{ github.ref }}"
             exit 1
           fi
-          if [[ "$CANONICAL_RELEASE_REPOSITORY" != */* || "$DEPTH_RUNTIME_REPOSITORY" != */* ]]; then
-            echo "LUCKYTV_RELEASE_REPOSITORY and LUCKYTV_DEPTH_RUNTIME_REPOSITORY must be owner/repository."
-            exit 1
-          fi
           if [[ "$GITHUB_REPOSITORY" != "$CANONICAL_RELEASE_REPOSITORY" ]]; then
-            echo "This workflow publishes production updater assets for $CANONICAL_RELEASE_REPOSITORY only."
-            echo "Set repository variable LUCKYTV_RELEASE_REPOSITORY explicitly for a different production repository."
+            echo "Release repository must match the current GitHub repository."
             exit 1
           fi
 
@@ -78,26 +65,12 @@ jobs:
         with:
           bun-version: 1.4.4
 
-      - name: Require updater keys
+      - name: Require updater signing keys
         env:
-          LUCKYTV_CNB_TRIGGER_TOKEN: ${{ secrets.LUCKYTV_CNB_TRIGGER_TOKEN }}
           LUCKYTV_UPDATER_PRIVATE_KEY: ${{ secrets.LUCKYTV_UPDATER_PRIVATE_KEY }}
           LUCKYTV_UPDATER_PUBLIC_KEY: ${{ vars.LUCKYTV_UPDATER_PUBLIC_KEY }}
-          AWS_ACCESS_KEY_ID: ${{ secrets.LUCKYTV_R2_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.LUCKYTV_R2_SECRET_ACCESS_KEY }}
         run: |
           set -euo pipefail
-          if [[ -z "${LUCKYTV_CNB_TRIGGER_TOKEN:-}" ]]; then
-            echo "Missing GitHub Actions secret LUCKYTV_CNB_TRIGGER_TOKEN for the default CNB mirror step."
-            exit 1
-          fi
-          if [[ -z "$RELEASE_ENDPOINT" || -z "$AWS_ACCESS_KEY_ID" || -z "$AWS_SECRET_ACCESS_KEY" ]]; then
-            echo "Missing bucket-scoped R2 release credentials or endpoint."
-            exit 1
-          fi
-          python3 scripts/publish-desktop-r2.py check-store --provider r2 \
-            --endpoint-url "$RELEASE_ENDPOINT" --region "$RELEASE_REGION" \
-            --bucket "$RELEASE_BUCKET" --public-base "$UPDATER_DOWNLOAD_BASE"
           if [[ -z "${LUCKYTV_UPDATER_PRIVATE_KEY:-}" ]]; then
             echo "Missing GitHub Actions secret LUCKYTV_UPDATER_PRIVATE_KEY."
             echo "It must be standard base64 of a 64-byte Ed25519 private key."
@@ -113,15 +86,6 @@ jobs:
             echo "Unsigned automatic updates are not published."
             exit 1
           fi
-
-      - name: Check legacy COS feed bridge
-        env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.LUCKYTV_COS_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.LUCKYTV_COS_SECRET_ACCESS_KEY }}
-        run: |
-          python3 scripts/publish-desktop-r2.py check-store --provider cos \
-            --endpoint-url "$LEGACY_COS_ENDPOINT" --region "$LEGACY_COS_REGION" \
-            --bucket "$LEGACY_COS_BUCKET"
 
       - name: Validate version, changelog, keys, and uniqueness
         id: meta
@@ -161,7 +125,7 @@ jobs:
           go test ./cmd/update-release
 
           curl --fail --location --retry 3 --max-time 60 \
-            "https://github.com/$DEPTH_RUNTIME_REPOSITORY/releases/download/depth-runtime-mirrors-v1/depth-runtime-manifest.v2.json" \
+            "https://github.com/DerickIT/luckcykit/releases/download/depth-runtime-v2/depth-runtime-manifest.v2.json" \
             --output "$RUNNER_TEMP/depth-manifest.json"
           go run ./cmd/update-release verify-depth --input "$RUNNER_TEMP/depth-manifest.json"
 
@@ -348,12 +312,14 @@ jobs:
           LUCKYTV_SKIP_LOCAL_VERIFY: "1"
           LUCKYTV_WAILS_PLATFORM: ${{ matrix.wails_platform }}
           LUCKYTV_UPDATER_PUBLIC_KEY: ${{ vars.LUCKYTV_UPDATER_PUBLIC_KEY }}
+          LUCKYTV_UPDATER_FEED_URL: https://github.com/${{ github.repository }}/releases/latest/download/desktop-update-v2.json
         run: ./scripts/build-luckytv-release.sh
 
       - name: Build Windows desktop
         if: runner.os == 'Windows'
         env:
           LUCKYTV_UPDATER_PUBLIC_KEY: ${{ vars.LUCKYTV_UPDATER_PUBLIC_KEY }}
+          LUCKYTV_UPDATER_FEED_URL: https://github.com/${{ github.repository }}/releases/latest/download/desktop-update-v2.json
           LUCKYTV_EXTRA_LDFLAGS: -X luckytv/backend/internal/app.depthWindowsManifestPublicKeyBase64=${{ vars.LUCKYTV_UPDATER_PUBLIC_KEY }}
           CGO_ENABLED: "1"
         shell: pwsh
@@ -481,8 +447,6 @@ jobs:
     name: Sign feed and publish
     needs: [preflight, build]
     if: ${{ !cancelled() && needs.preflight.result == 'success' && (needs.build.result == 'success' || (needs.build.result == 'skipped' && inputs.reuse_build_run_id != '')) }}
-    outputs:
-      activated: ${{ steps.activate.outcome == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -494,12 +458,6 @@ jobs:
       COMMIT: ${{ needs.preflight.outputs.commit }}
       LUCKYTV_UPDATER_PRIVATE_KEY: ${{ secrets.LUCKYTV_UPDATER_PRIVATE_KEY }}
       LUCKYTV_UPDATER_PUBLIC_KEY: ${{ vars.LUCKYTV_UPDATER_PUBLIC_KEY }}
-      AWS_ACCESS_KEY_ID: ${{ secrets.LUCKYTV_R2_ACCESS_KEY_ID }}
-      AWS_SECRET_ACCESS_KEY: ${{ secrets.LUCKYTV_R2_SECRET_ACCESS_KEY }}
-      AWS_DEFAULT_REGION: auto
-      AWS_EC2_METADATA_DISABLED: "true"
-      AWS_REQUEST_CHECKSUM_CALCULATION: when_required
-      AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
     steps:
       - uses: actions/checkout@v4
 
@@ -528,8 +486,6 @@ jobs:
 
       - name: Check release publisher tooling
         run: |
-          python3 -m unittest discover -s scripts -p 'test_publish_desktop_r2.py'
-          python3 -m unittest discover -s scripts -p 'test_desktop_cos_store.py'
           cd backend
           go build -o "$RUNNER_TEMP/update-release" ./cmd/update-release
 
@@ -591,71 +547,17 @@ jobs:
               --download-base "$UPDATER_DOWNLOAD_BASE" \
               --expect-public-key "$LUCKYTV_UPDATER_PUBLIC_KEY" \
               "${delta_args[@]}" \
-              --output "../dist/desktop-update-v2-r2.json"
+              --output "../dist/desktop-update-v2.json"
             go run ./cmd/update-release verify \
-              --envelope "../dist/desktop-update-v2-r2.json" \
+              --envelope "../dist/desktop-update-v2.json" \
               --public-key-text "$LUCKYTV_UPDATER_PUBLIC_KEY"
           fi
-
-      - name: Stage and verify immutable R2 assets
-        run: |
-          set -euo pipefail
-          v2_args=()
-          if [[ -f dist/desktop-update-v2-r2.json ]]; then
-            v2_args+=(--manifest-v2 dist/desktop-update-v2-r2.json)
-          fi
-          python3 scripts/publish-desktop-r2.py stage \
-            --manifest dist/desktop-update.json --assets-dir dist --with-installers \
-            "${v2_args[@]}" \
-            --verification-receipt "$RUNNER_TEMP/release-public-verification.json" \
-            --verifier "$RUNNER_TEMP/update-release" --provider r2 \
-            --endpoint-url "$RELEASE_ENDPOINT" --region "$RELEASE_REGION" \
-            --bucket "$RELEASE_BUCKET" --public-base "$UPDATER_DOWNLOAD_BASE"
 
       - name: Publish signed GitHub release
         run: |
           set -euo pipefail
-          gh release upload "$VERSION" --clobber "dist/desktop-update.json" dist/LuckyTV-"$VERSION"-*.zip dist/LuckyTV-"$VERSION"-*.dmg dist/LuckyTV-"$VERSION"-*-setup.exe dist/LuckyTV-"$VERSION"-*.deb dist/LuckyTV-"$VERSION"-ffprobe-darwin-*-sources.tar.gz dist/LuckyTV-"$VERSION"-ffmpeg-wasm-sources.tar.gz
+          assets=("dist/desktop-update.json")
+          [[ -f dist/desktop-update-v2.json ]] && assets+=("dist/desktop-update-v2.json")
+          assets+=(dist/LuckyTV-"$VERSION"-*.zip dist/LuckyTV-"$VERSION"-*.dmg dist/LuckyTV-"$VERSION"-*-setup.exe dist/LuckyTV-"$VERSION"-*.deb dist/LuckyTV-"$VERSION"-ffprobe-darwin-*-sources.tar.gz dist/LuckyTV-"$VERSION"-ffmpeg-wasm-sources.tar.gz)
+          gh release upload "$VERSION" --clobber "${assets[@]}"
           gh release edit "$VERSION" --draft=false --latest
-
-      - name: Activate verified R2 update feed
-        id: activate
-        run: |
-          python3 scripts/publish-desktop-r2.py activate \
-            --manifest dist/desktop-update.json --assets-dir dist --with-installers \
-            --verification-receipt "$RUNNER_TEMP/release-public-verification.json" \
-            --verifier "$RUNNER_TEMP/update-release" --provider r2 \
-            --endpoint-url "$RELEASE_ENDPOINT" --region "$RELEASE_REGION" \
-            --bucket "$RELEASE_BUCKET" --public-base "$UPDATER_DOWNLOAD_BASE"
-
-      - name: Activate initial R2-only desktop-update-v2.json
-        if: steps.activate.outcome == 'success'
-        run: |
-          set -euo pipefail
-          if [[ -f dist/desktop-update-v2-r2.json ]]; then
-            python3 scripts/publish-desktop-r2.py activate-v2 \
-              --manifest dist/desktop-update-v2-r2.json \
-              --verifier "$RUNNER_TEMP/update-release" --provider r2 \
-              --endpoint-url "$RELEASE_ENDPOINT" --region "$RELEASE_REGION" \
-              --bucket "$RELEASE_BUCKET" --public-base "$UPDATER_DOWNLOAD_BASE"
-          fi
-          echo "Published $VERSION at $LUCKYTV_UPDATER_FEED_URL."
-
-      - name: Bridge activated feed for existing COS clients
-        env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.LUCKYTV_COS_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.LUCKYTV_COS_SECRET_ACCESS_KEY }}
-        run: |
-          python3 scripts/publish-desktop-r2.py bridge-cos \
-            --manifest dist/desktop-update.json --verifier "$RUNNER_TEMP/update-release" \
-            --provider cos --endpoint-url "$LEGACY_COS_ENDPOINT" --region "$LEGACY_COS_REGION" \
-            --bucket "$LEGACY_COS_BUCKET"
-
-  mirror:
-    name: Verify CNB mirror and publish domestic v2 feed
-    needs: [preflight, publish]
-    if: ${{ !cancelled() && needs.publish.outputs.activated == 'true' }}
-    uses: ./.github/workflows/mirror-desktop.yml
-    with:
-      version: ${{ needs.preflight.outputs.version }}
-    secrets: inherit

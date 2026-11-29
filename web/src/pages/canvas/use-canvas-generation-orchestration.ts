@@ -352,6 +352,17 @@ export function useCanvasGenerationOrchestration({
         },
         [pageUi, connectionsRef, effectiveConfig, message, nodesRef, projectId, setConnections, setNodes],
     );
+    const generateAudioFromTextNode = useCallback(
+        (node: CanvasNodeData) => {
+            const prompt = (node.metadata?.content || node.metadata?.prompt || "").trim();
+            if (!prompt) {
+                message.warning("文本节点为空，无法生成旁白");
+                return;
+            }
+            void handleGenerateNode(node.id, "audio", prompt);
+        },
+        [handleGenerateNode, message],
+    );
 
     const generateFinalVideoFromDraftNode = useCallback(
         (node: CanvasNodeData, resolution: "720p" | "1080p") => {
@@ -518,6 +529,7 @@ export function useCanvasGenerationOrchestration({
         reconcileImageBatchRootNode,
         retryImageBatchChildren,
         generateImageFromTextNode,
+        generateAudioFromTextNode,
         generateFinalVideoFromDraftNode,
         createVideoEditNodeFromVideo,
     };

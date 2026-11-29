@@ -1,8 +1,10 @@
 # 001 微信登录与托管模型服务
 
-- 状态：讨论稿 v2（方案待共同确认；未授权实施生产集成）
-- 创建：2026-11-18；本次整理：2026-11-19
-- 相关文档：[架构方案](../technical/cloud-service-architecture.md) · [技术设计](../technical/cloud-service.md) · [Skills 设计](../skills/cloud-service-skills.md)
+- 状态：历史讨论稿；身份、上游和生产边界已由 004、005、008 收敛，未授权实施生产集成
+- 创建：2026-11-18；本次整理：2026-11-19；边界更新：2026-11-30
+- 相关文档：[架构方案](../technical/cloud-service-architecture.md) · [技术设计](../technical/cloud-service.md) · [Skills 设计](../skills/cloud-service-skills.md) · [方案一总路线](008-luckytv-app-newapi-plan-one.md)
+
+> 本文保留早期讨论脉络。文中的支付宝、邮箱生产登录、未确定的供应商和部署选项不代表当前批准方案；生产身份以 005 的微信 UnionID 为准，模型上游与阶段路线以 008 为准。
 
 ## 一句话目标
 
@@ -94,3 +96,9 @@
 - 商品标识和点数由服务端沙箱目录提供；订单保存商品与点数快照。重复的同账号/订单幂等请求回读原支付结果；账本与支付事件、订单状态同事务提交，余额从追加式账本汇总。
 - 沙箱关闭时，不挂载模拟登录、商品和模拟支付路由，也不初始化沙箱目录；当前运行时拒绝 production 环境和非 loopback 监听。未建设前端；本地 workspace、owner、BYOK 与旧 LuckyTV 连接路径未接入云服务。
 - 验证：云服务聚焦测试 `go test ./internal/cloud/... ./cmd/cloud/...` 通过（32 个顶层用例；含子测试 40 项）；`go list -deps` 未发现依赖本地 `internal/app`、`internal/bootstrap` 或 `internal/database`；`node scripts/deadcode-budget.mjs` 通过（647 项，基线 647）。结构预算在聚焦校验修复后通过（`backend/internal/app` 9,359 行，基线 9,365 行）。完整 `go test ./...` 在当前 Windows 环境失败（3,757 项通过、207 项失败、63 项跳过），主要涉及缺少 `/bin/sh`、`ffprobe`/桌面外部 CLI 及临时目录清理；云模块聚焦测试独立通过。`git diff --check` 通过。真实微信 OAuth、真实支付/退款、托管模型、生产数据库/部署和生产密钥仍需后续决策及独立授权。
+
+## 11. 变更记录
+
+| 日期 | 变更 | 原因/决策 |
+| --- | --- | --- |
+| 2026-11-30 | 标记为历史讨论稿 | 生产身份以后续 005 的微信 UnionID 为准，模型上游和分阶段路线以后续 008 的自建 NewAPI 方案为准；本文早期支付宝、邮箱生产登录和未定部署选项不再代表当前决策 |

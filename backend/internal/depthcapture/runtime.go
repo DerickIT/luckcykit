@@ -45,7 +45,7 @@ func (s *Service) componentOptions(platform, variant string) (depthruntime.Ensur
 			manifestURL = defaultWindowsManifestURL
 			name = "depth-runtime-manifest.v2.json"
 		}
-		mirrors = []string{componentR2Base + name, componentGHBase + name}
+		mirrors = []string{componentGHBase + name}
 	}
 	var publicKey ed25519.PublicKey
 	var fallback *depthruntime.Manifest
@@ -73,14 +73,14 @@ func defaultFallbackManifest() *depthruntime.Manifest {
 	return &depthruntime.Manifest{
 		Version: 1,
 		Runtime: depthruntime.Artifact{
-			URLs:         componentSources("luckytv-depth-runtime-v1-darwin-arm64.zip", "https://github.com/glanderness/LuckyTV/releases/download/v1.5.5/luckytv-depth-runtime-v1-darwin-arm64.zip"),
+			URLs:         componentSources("luckytv-depth-runtime-v1-darwin-arm64.zip", "https://github.com/DerickIT/luckcykit/releases/download/v1.5.5/luckytv-depth-runtime-v1-darwin-arm64.zip"),
 			Size:         294629974,
 			SHA256:       "f606dee084ec9d38d76a80e409e4cb9a80ad7db51c18778285a63e8f24376682",
 			Files:        23_481,
 			ExpandedSize: 955_790_953,
 		},
 		Model: depthruntime.Artifact{
-			URLs:   append(componentSources("video_depth_anything_vits.pth", "https://github.com/glanderness/LuckyTV/releases/download/v1.5.5/video_depth_anything_vits.pth"), "https://huggingface.co/depth-anything/Video-Depth-Anything-Small/resolve/main/video_depth_anything_vits.pth"),
+			URLs:   append(componentSources("video_depth_anything_vits.pth", "https://github.com/DerickIT/luckcykit/releases/download/v1.5.5/video_depth_anything_vits.pth"), "https://huggingface.co/depth-anything/Video-Depth-Anything-Small/resolve/main/video_depth_anything_vits.pth"),
 			Size:   116440756,
 			SHA256: "13379300b739e659f076a59d52e9801bd8d38c541a7e71f73bbca4dcfb013609",
 		},
@@ -88,5 +88,8 @@ func defaultFallbackManifest() *depthruntime.Manifest {
 }
 
 func componentSources(name, original string) []string {
-	return []string{componentCOSBase + name, componentR2Base + name, original}
+	if strings.TrimSpace(original) == "" {
+		return []string{componentGHBase + name}
+	}
+	return []string{original}
 }

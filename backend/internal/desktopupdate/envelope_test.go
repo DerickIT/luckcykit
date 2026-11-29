@@ -100,7 +100,7 @@ func TestVerifyEnvelopeSchema3PreviewChannels(t *testing.T) {
 		Notes:        "nightly build",
 		Platforms: map[string]PlatformArtifact{
 			"darwin-arm64": {
-				URLs:   []string{"https://updates.luckyapi.com/luckytv/v2.2.5-nightly.20261129.1830.42.1.a1b2c3d/LuckyTV-v2.2.5-nightly.20261129.1830.42.1.a1b2c3d-darwin-arm64.zip"},
+				URLs:   []string{"https://github.com/DerickIT/luckcykit/releases/download/v2.2.5-nightly.20261129.1830.42.1.a1b2c3d/LuckyTV-v2.2.5-nightly.20261129.1830.42.1.a1b2c3d-darwin-arm64.zip"},
 				SHA256: strings.Repeat("ab", 32),
 				Size:   123,
 			},
@@ -166,7 +166,7 @@ func TestUpdateStateJSONContract(t *testing.T) {
 	}
 }
 
-func TestVerifyEnvelopeV2MultiSourceAndStrictDomainValidation(t *testing.T) {
+func TestVerifyEnvelopeV2GitHubDomainValidation(t *testing.T) {
 	pubB64, priv, err := GenerateTestKey()
 	if err != nil {
 		t.Fatal(err)
@@ -175,16 +175,16 @@ func TestVerifyEnvelopeV2MultiSourceAndStrictDomainValidation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cnbURL := "https://cnb.cool/luckytv-downloads/desktop/-/releases/download/v2.1.0/LuckyTV-v2.1.0-darwin-arm64.zip"
-	r2URL := "https://updates.luckyapi.com/luckytv/v2.1.0/LuckyTV-v2.1.0-darwin-arm64.zip"
+	alternateURL := "https://github.com/DerickIT/luckcykit/releases/download/v2.1.0/mirror/LuckyTV-v2.1.0-darwin-arm64.zip"
+	canonicalURL := "https://github.com/DerickIT/luckcykit/releases/download/v2.1.0/LuckyTV-v2.1.0-darwin-arm64.zip"
 	valid := Payload{
 		Schema:  payloadSchemaV2,
 		Version: "v2.1.0",
 		Commit:  strings.Repeat("a", 40),
-		Notes:   "支持国内源与 R2 自动回退",
+		Notes:   "支持 GitHub Releases 多源自动回退",
 		Platforms: map[string]PlatformArtifact{
 			"darwin-arm64": {
-				URLs:   []string{cnbURL, r2URL},
+				URLs:   []string{alternateURL, canonicalURL},
 				SHA256: strings.Repeat("ab", 32),
 				Size:   154446706,
 			},
@@ -199,7 +199,7 @@ func TestVerifyEnvelopeV2MultiSourceAndStrictDomainValidation(t *testing.T) {
 		t.Fatalf("verify valid v2 envelope: %v", err)
 	}
 	art := got.Platforms["darwin-arm64"]
-	if len(art.URLs) != 2 || art.URLs[0] != cnbURL || art.URLs[1] != r2URL || art.URL != cnbURL {
+	if len(art.URLs) != 2 || art.URLs[0] != alternateURL || art.URLs[1] != canonicalURL || art.URL != alternateURL {
 		t.Fatalf("unexpected v2 artifact: %+v", art)
 	}
 
@@ -211,17 +211,17 @@ func TestVerifyEnvelopeV2MultiSourceAndStrictDomainValidation(t *testing.T) {
 			name: "unknown domain in v2 urls",
 			mutate: func(p *Payload) {
 				p.Platforms["darwin-arm64"] = PlatformArtifact{
-					URLs:   []string{"https://evil.example.com/luckytv/v2.1.0/LuckyTV-v2.1.0-darwin-arm64.zip", r2URL},
+					URLs:   []string{"https://evil.example.com/luckytv/v2.1.0/LuckyTV-v2.1.0-darwin-arm64.zip", canonicalURL},
 					SHA256: strings.Repeat("ab", 32),
 					Size:   123,
 				}
 			},
 		},
 		{
-			name: "untrusted path on cnb.cool",
+			name: "untrusted GitHub repository",
 			mutate: func(p *Payload) {
 				p.Platforms["darwin-arm64"] = PlatformArtifact{
-					URLs:   []string{"https://cnb.cool/other-org/desktop/-/releases/download/v2.1.0/LuckyTV-v2.1.0-darwin-arm64.zip"},
+					URLs:   []string{"https://github.com/evil/repo/releases/download/v2.1.0/LuckyTV-v2.1.0-darwin-arm64.zip"},
 					SHA256: strings.Repeat("ab", 32),
 					Size:   123,
 				}
@@ -231,7 +231,7 @@ func TestVerifyEnvelopeV2MultiSourceAndStrictDomainValidation(t *testing.T) {
 			name: "url with query string",
 			mutate: func(p *Payload) {
 				p.Platforms["darwin-arm64"] = PlatformArtifact{
-					URLs:   []string{r2URL + "?token=1"},
+					URLs:   []string{canonicalURL + "?token=1"},
 					SHA256: strings.Repeat("ab", 32),
 					Size:   123,
 				}
@@ -241,7 +241,7 @@ func TestVerifyEnvelopeV2MultiSourceAndStrictDomainValidation(t *testing.T) {
 			name: "duplicate urls in v2",
 			mutate: func(p *Payload) {
 				p.Platforms["darwin-arm64"] = PlatformArtifact{
-					URLs:   []string{r2URL, r2URL},
+					URLs:   []string{canonicalURL, canonicalURL},
 					SHA256: strings.Repeat("ab", 32),
 					Size:   123,
 				}
@@ -260,8 +260,8 @@ func TestVerifyEnvelopeV2MultiSourceAndStrictDomainValidation(t *testing.T) {
 			name: "legacy url field set in v2",
 			mutate: func(p *Payload) {
 				p.Platforms["darwin-arm64"] = PlatformArtifact{
-					URL:    r2URL,
-					URLs:   []string{r2URL},
+					URL:    canonicalURL,
+					URLs:   []string{canonicalURL},
 					SHA256: strings.Repeat("ab", 32),
 					Size:   123,
 				}
@@ -272,8 +272,8 @@ func TestVerifyEnvelopeV2MultiSourceAndStrictDomainValidation(t *testing.T) {
 			mutate: func(p *Payload) {
 				p.Schema = payloadSchema
 				p.Platforms["darwin-arm64"] = PlatformArtifact{
-					URL:    r2URL,
-					URLs:   []string{r2URL},
+					URL:    canonicalURL,
+					URLs:   []string{canonicalURL},
 					SHA256: strings.Repeat("ab", 32),
 					Size:   123,
 				}
@@ -297,7 +297,7 @@ func TestVerifyEnvelopeV2MultiSourceAndStrictDomainValidation(t *testing.T) {
 		})
 	}
 
-	unknownFieldPayload := []byte(`{"schema":2,"version":"v2.1.0","commit":"` + strings.Repeat("a", 40) + `","notes":"n","extra":1,"platforms":{"darwin-arm64":{"urls":["` + r2URL + `"],"sha256":"` + strings.Repeat("ab", 32) + `","size":100}}}`)
+	unknownFieldPayload := []byte(`{"schema":2,"version":"v2.1.0","commit":"` + strings.Repeat("a", 40) + `","notes":"n","extra":1,"platforms":{"darwin-arm64":{"urls":["` + canonicalURL + `"],"sha256":"` + strings.Repeat("ab", 32) + `","size":100}}}`)
 	signedUnknown, err := SignEnvelopeBytes(priv, unknownFieldPayload)
 	if err != nil {
 		t.Fatal(err)
@@ -316,8 +316,8 @@ func TestLegacySchema1EnvelopeReadableByV206StrictParser(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r2URL := "https://updates.luckyapi.com/luckytv/v2.1.0/LuckyTV-v2.1.0-windows-amd64.zip"
-	v1Payload := testPayload("v2.1.0", "windows-amd64", r2URL, strings.Repeat("cd", 32), 280362215, "兼容 v2.0.6 旧客户端")
+	canonicalURL := "https://github.com/DerickIT/luckcykit/releases/download/v2.1.0/LuckyTV-v2.1.0-windows-amd64.zip"
+	v1Payload := testPayload("v2.1.0", "windows-amd64", canonicalURL, strings.Repeat("cd", 32), 280362215, "兼容 v2.0.6 旧客户端")
 	raw, err := SignEnvelope(priv, v1Payload)
 	if err != nil {
 		t.Fatal(err)
@@ -352,42 +352,8 @@ func TestLegacySchema1EnvelopeReadableByV206StrictParser(t *testing.T) {
 	if err := decodeJSONStrict(payloadBytes, &legacy); err != nil {
 		t.Fatalf("v2.0.6 strict payload decode failed on v1 manifest: %v (json=%s)", err, payloadBytes)
 	}
-	if legacy.Schema != 1 || legacy.Platforms["windows-amd64"].URL != r2URL {
+	if legacy.Schema != 1 || legacy.Platforms["windows-amd64"].URL != canonicalURL {
 		t.Fatalf("unexpected v2.0.6 decoded payload: %+v", legacy)
-	}
-}
-
-func TestSourceOrderingByMainlandChinaLocaleAndTimezone(t *testing.T) {
-	cnbURL := "https://cnb.cool/luckytv-downloads/desktop/-/releases/download/v2.1.0/LuckyTV-v2.1.0-darwin-arm64.zip"
-	r2URL := "https://updates.luckyapi.com/luckytv/v2.1.0/LuckyTV-v2.1.0-darwin-arm64.zip"
-	input := []string{r2URL, cnbURL}
-
-	cases := []struct {
-		name       string
-		locale     string
-		timezone   string
-		wantFirst  string
-		wantSecond string
-	}{
-		{"zh-CN locale with UTC timezone", "zh-CN", "UTC", cnbURL, r2URL},
-		{"zh_CN.UTF-8 locale with America/New_York", "zh_CN.UTF-8", "America/New_York", cnbURL, r2URL},
-		{"zh-Hans-CN locale", "zh-Hans-CN", "Europe/London", cnbURL, r2URL},
-		{"en-US locale with Asia/Shanghai timezone", "en-US", "Asia/Shanghai", cnbURL, r2URL},
-		{"en-US locale with China Standard Time", "en-US", "China Standard Time", cnbURL, r2URL},
-		{"en-US locale with macOS localtime symlink path", "en-US", "/var/db/timezone/zoneinfo/Asia/Shanghai", cnbURL, r2URL},
-		{"en-US locale with UTC timezone", "en-US", "UTC", r2URL, cnbURL},
-		{"ja-JP locale with Asia/Tokyo timezone", "ja-JP", "Asia/Tokyo", r2URL, cnbURL},
-		{"zh-TW locale with Asia/Taipei timezone", "zh-TW", "Asia/Taipei", r2URL, cnbURL},
-		{"zh-HK locale with Asia/Hong_Kong timezone", "zh-HK", "Asia/Hong_Kong", r2URL, cnbURL},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			preferCN := preferDomesticSource(tc.locale, tc.timezone)
-			ordered := orderArtifactURLs(input, preferCN)
-			if len(ordered) != 2 || ordered[0] != tc.wantFirst || ordered[1] != tc.wantSecond {
-				t.Fatalf("orderArtifactURLs(%q, %q) = %v, want [%s, %s]", tc.locale, tc.timezone, ordered, tc.wantFirst, tc.wantSecond)
-			}
-		})
 	}
 }
 

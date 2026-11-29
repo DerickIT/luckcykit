@@ -75,7 +75,7 @@ jobs:
           $modelDir = Join-Path $env:RUNNER_TEMP "luckytv-depth-model\checkpoints"
           New-Item -ItemType Directory -Path $modelDir -Force | Out-Null
           $model = Join-Path $modelDir "video_depth_anything_vits.pth"
-          Invoke-WebRequest -Uri "https://github.com/glanderness/BeefTV/releases/download/v1.5.5/video_depth_anything_vits.pth" -OutFile $model
+          Invoke-WebRequest -Uri "https://github.com/DerickIT/luckcykit/releases/download/v1.5.5/video_depth_anything_vits.pth" -OutFile $model
           $zip = Resolve-Path ./build/depth-runtime/luckytv-depth-runtime-v1-windows-amd64-cpu.zip
           $unpacked = Join-Path $env:RUNNER_TEMP "luckytv-depth-中文 path"
           Expand-Archive -LiteralPath $zip -DestinationPath $unpacked

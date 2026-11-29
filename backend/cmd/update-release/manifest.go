@@ -18,11 +18,10 @@ const (
 	payloadSchema         = 1
 	payloadSchemaV2       = 2
 	payloadSchemaPreview  = 3
-	defaultFeedURL        = "https://updates.luckyapi.com/luckytv/desktop-update-v2.json"
-	defaultBetaFeedURL    = "https://updates.luckyapi.com/luckytv/desktop-update-beta-v1.json"
-	defaultNightlyFeedURL = "https://updates.luckyapi.com/luckytv/desktop-update-nightly-v1.json"
-	defaultDownloadHost   = "https://updates.luckyapi.com/luckytv"
-	defaultDomesticHost   = "https://cnb.cool/luckytv-downloads/desktop/-/releases/download"
+	defaultFeedURL        = "https://github.com/DerickIT/luckcykit/releases/latest/download/desktop-update-v2.json"
+	defaultBetaFeedURL    = "https://github.com/DerickIT/luckcykit/releases/latest/download/desktop-update-beta-v1.json"
+	defaultNightlyFeedURL = "https://github.com/DerickIT/luckcykit/releases/latest/download/desktop-update-nightly.json"
+	defaultDownloadHost   = "https://github.com/DerickIT/luckcykit/releases/download"
 	updaterImportPath     = "luckytv/backend/internal/desktopupdate"
 )
 
@@ -74,7 +73,6 @@ func cmdSign(args []string, stdout, stderr io.Writer) error {
 	expectPublic := fs.String("expect-public-key", "", "base64 public key that must match the private key")
 	output := fs.String("output", "", "output path for desktop-update.json")
 	downloadBase := fs.String("download-base", defaultDownloadHost, "prefix for per-version asset URLs")
-	domesticBase := fs.String("domestic-download-base", "", "optional domestic mirror prefix for schema-2 asset URLs")
 	requirePlatforms := fs.String("require-platforms", "", "comma-separated platforms that must all be present")
 	var assets assetFlags
 	fs.Var(&assets, "asset", "platform=path, repeatable (example: darwin-arm64=/tmp/LuckyTV-v1.6.0-darwin-arm64.zip)")
@@ -85,12 +83,6 @@ func cmdSign(args []string, stdout, stderr io.Writer) error {
 	}
 	if *schema != payloadSchema && *schema != payloadSchemaV2 && *schema != payloadSchemaPreview {
 		return fmt.Errorf("unsupported --schema %d (must be 1, 2, or 3)", *schema)
-	}
-	if *schema == payloadSchema && strings.TrimSpace(*domesticBase) != "" {
-		return fmt.Errorf("--domestic-download-base requires --schema 2")
-	}
-	if *schema == payloadSchemaPreview && strings.TrimSpace(*domesticBase) != "" {
-		return fmt.Errorf("preview manifests use the R2 download base and do not support domestic mirrors")
 	}
 	if *schema == payloadSchema && len(deltas.values) > 0 {
 		return fmt.Errorf("--delta requires --schema 2")
@@ -171,7 +163,7 @@ func cmdSign(args []string, stdout, stderr io.Writer) error {
 		if strings.TrimSpace(*commit) != "" && !strings.EqualFold(strings.TrimSpace(*commit), srcBody.Commit) {
 			return fmt.Errorf("--commit does not match source envelope commit")
 		}
-		built, err := buildSchema2AssetsFromSource(srcBody.Version, strings.TrimRight(*downloadBase, "/"), strings.TrimRight(strings.TrimSpace(*domesticBase), "/"), srcBody.Platforms)
+		built, err := buildSchema2AssetsFromSource(srcBody.Version, strings.TrimRight(*downloadBase, "/"), srcBody.Platforms)
 		if err != nil {
 			return err
 		}
@@ -203,7 +195,7 @@ func cmdSign(args []string, stdout, stderr io.Writer) error {
 		if err != nil {
 			return err
 		}
-		built, err := buildPlatformAssets(*schema, versionText, strings.TrimRight(*downloadBase, "/"), strings.TrimRight(strings.TrimSpace(*domesticBase), "/"), assets.values)
+		built, err := buildPlatformAssets(*schema, versionText, strings.TrimRight(*downloadBase, "/"), assets.values)
 		if err != nil {
 			return err
 		}
@@ -221,7 +213,7 @@ func cmdSign(args []string, stdout, stderr io.Writer) error {
 	}
 
 	if *schema != payloadSchemaPreview {
-		if err := attachDeltaAssets(body.Version, strings.TrimRight(*downloadBase, "/"), strings.TrimRight(strings.TrimSpace(*domesticBase), "/"), body.Platforms, deltas.values); err != nil {
+		if err := attachDeltaAssets(body.Version, strings.TrimRight(*downloadBase, "/"), body.Platforms, deltas.values); err != nil {
 			return err
 		}
 	}
@@ -486,23 +478,15 @@ func validateSchema2URL(raw string) error {
 	if err != nil || parsed.Scheme != "https" || parsed.Host == "" || parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" {
 		return fmt.Errorf("url %q must be clean HTTPS", raw)
 	}
-	switch strings.ToLower(parsed.Hostname()) {
-	case "updates.luckyapi.com":
-		if !strings.HasPrefix(parsed.Path, "/luckytv/") {
-			return fmt.Errorf("untrusted path on updates.luckyapi.com: %s", parsed.Path)
-		}
-	case "cnb.cool":
-		if !strings.HasPrefix(parsed.Path, "/luckytv-downloads/desktop/-/releases/download/") {
-			return fmt.Errorf("untrusted path on cnb.cool: %s", parsed.Path)
-		}
-	case "luckytv-components-1481187348.cos.ap-guangzhou.myqcloud.com":
-		if !strings.HasPrefix(parsed.Path, "/luckytv/") {
-			return fmt.Errorf("untrusted path on cos: %s", parsed.Path)
-		}
-	default:
-		return fmt.Errorf("untrusted download domain %s", parsed.Hostname())
+	if !isKnownGitHubReleaseURL(parsed) {
+		return fmt.Errorf("untrusted download URL %s", raw)
 	}
 	return nil
+}
+
+func isKnownGitHubReleaseURL(parsed *url.URL) bool {
+	return parsed != nil && strings.EqualFold(parsed.Hostname(), "github.com") &&
+		strings.HasPrefix(parsed.Path, "/DerickIT/luckcykit/releases/download/")
 }
 
 func resolveNotes(inline, notesFile, changelog, version string) (string, error) {
@@ -526,19 +510,11 @@ func resolveNotes(inline, notesFile, changelog, version string) (string, error) 
 	}
 }
 
-func buildSchema2URLs(version, name, downloadBase, domesticBase string) ([]string, error) {
+func buildSchema2URLs(version, name, downloadBase string) ([]string, error) {
 	if !strings.HasPrefix(downloadBase, "https://") {
 		return nil, fmt.Errorf("download base must be HTTPS")
 	}
-	r2URL := downloadBase + "/" + version + "/" + name
-	var urls []string
-	if domesticBase != "" {
-		if !strings.HasPrefix(domesticBase, "https://") {
-			return nil, fmt.Errorf("domestic download base must be HTTPS")
-		}
-		urls = append(urls, domesticBase+"/"+version+"/"+name)
-	}
-	urls = append(urls, r2URL)
+	urls := []string{downloadBase + "/" + version + "/" + name}
 	for _, u := range urls {
 		if err := validateSchema2URL(u); err != nil {
 			return nil, err
@@ -547,14 +523,14 @@ func buildSchema2URLs(version, name, downloadBase, domesticBase string) ([]strin
 	return urls, nil
 }
 
-func buildSchema2AssetsFromSource(version, downloadBase, domesticBase string, src map[string]platformAsset) (map[string]platformAsset, error) {
+func buildSchema2AssetsFromSource(version, downloadBase string, src map[string]platformAsset) (map[string]platformAsset, error) {
 	built := make(map[string]platformAsset, len(src))
 	for platform, asset := range src {
 		if err := validatePlatform(platform); err != nil {
 			return nil, err
 		}
 		name := artifactFileName(version, platform)
-		urls, err := buildSchema2URLs(version, name, downloadBase, domesticBase)
+		urls, err := buildSchema2URLs(version, name, downloadBase)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", platform, err)
 		}
@@ -563,7 +539,7 @@ func buildSchema2AssetsFromSource(version, downloadBase, domesticBase string, sr
 			deltas = make(map[string]deltaAsset, len(asset.Deltas))
 			for fromVer, d := range asset.Deltas {
 				dName := deltaArtifactFileName(version, platform, fromVer)
-				dURLs, err := buildSchema2URLs(version, dName, downloadBase, domesticBase)
+				dURLs, err := buildSchema2URLs(version, dName, downloadBase)
 				if err != nil {
 					return nil, fmt.Errorf("%s delta %s: %w", platform, fromVer, err)
 				}
@@ -584,7 +560,7 @@ func buildSchema2AssetsFromSource(version, downloadBase, domesticBase string, sr
 	return built, nil
 }
 
-func buildPlatformAssets(schema int, version, downloadBase, domesticBase string, assets map[string]string) (map[string]platformAsset, error) {
+func buildPlatformAssets(schema int, version, downloadBase string, assets map[string]string) (map[string]platformAsset, error) {
 	if len(assets) == 0 {
 		return nil, fmt.Errorf("sign requires at least one --asset platform=path")
 	}
@@ -611,7 +587,7 @@ func buildPlatformAssets(schema int, version, downloadBase, domesticBase string,
 			return nil, fmt.Errorf("%s artifact must be named %s", platform, name)
 		}
 		if schema == payloadSchemaV2 || schema == payloadSchemaPreview {
-			urls, err := buildSchema2URLs(version, name, downloadBase, domesticBase)
+			urls, err := buildSchema2URLs(version, name, downloadBase)
 			if err != nil {
 				return nil, fmt.Errorf("%s: %w", platform, err)
 			}

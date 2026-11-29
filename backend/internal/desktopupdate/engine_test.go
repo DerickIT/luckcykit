@@ -260,7 +260,7 @@ func TestEngineRejectsCrossChannelFeeds(t *testing.T) {
 		Notes:       "beta build",
 		Platforms: map[string]PlatformArtifact{
 			"darwin-arm64": {
-				URLs:   []string{"https://updates.luckyapi.com/luckytv/beta/v2.3.0-beta.1/LuckyTV-v2.3.0-beta.1-darwin-arm64.zip"},
+				URLs:   []string{"https://github.com/DerickIT/luckcykit/releases/download/beta/v2.3.0-beta.1/LuckyTV-v2.3.0-beta.1-darwin-arm64.zip"},
 				SHA256: strings.Repeat("ab", 32),
 				Size:   123,
 			},
@@ -298,7 +298,7 @@ func TestEngineRejectsCrossChannelFeeds(t *testing.T) {
 		t.Fatalf("beta rejected matching beta feed: %v", err)
 	}
 
-	stablePayload := testPayload("v2.3.0", "darwin-arm64", "https://updates.luckyapi.com/luckytv/v2.3.0/LuckyTV-v2.3.0-darwin-arm64.zip", strings.Repeat("ab", 32), 123, "stable")
+	stablePayload := testPayload("v2.3.0", "darwin-arm64", "https://github.com/DerickIT/luckcykit/releases/download/v2.3.0/LuckyTV-v2.3.0-darwin-arm64.zip", strings.Repeat("ab", 32), 123, "stable")
 	stableBody, err := SignEnvelope(priv, stablePayload)
 	if err != nil {
 		t.Fatal(err)

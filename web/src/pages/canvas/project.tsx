@@ -530,6 +530,7 @@ function InfiniteCanvasPage() {
         reconcileImageBatchRootNode,
         retryImageBatchChildren,
         generateImageFromTextNode,
+        generateAudioFromTextNode,
     } = generation;
 
     const assistantContinuation = useCanvasAssistantContinuation(assistant, !readOnly && internalAssistantEnabled);
@@ -1793,6 +1794,7 @@ function InfiniteCanvasPage() {
                             onIncreaseFont={(node) => handleFontSizeChange(node.id, Math.min(32, (node.metadata?.fontSize || 14) + 2))}
                             onToggleDialog={(node) => setDialogNodeId((current) => (current === node.id ? null : node.id))}
                             onGenerateImage={generateImageFromTextNode}
+                            onGenerateAudio={generateAudioFromTextNode}
                             onUpload={(node) => handleUploadRequest(node.id)}
                             onDownload={downloadNodeImage}
                             onSaveAsset={(node) => void saveNodeAsset(node)}

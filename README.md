@@ -1,221 +1,75 @@
 <p align="center">
-  <img src="assets/readme/luckytv-wordmark.svg" width="640" alt="LuckyTV — High-performance, lightweight, AI-native video workspace">
+  <img src="assets/readme/luckytv-wordmark.svg" width="560" alt="LuckyTV — AI 视频创作工作台">
 </p>
 
-<p align="center"><strong>High-performance · Lightweight · AI Native</strong></p>
+<p align="center"><strong>本地优先 · AI 原生 · 可编辑工作流</strong></p>
 
 <p align="center">
-  本地优先的 AI 短剧与影视创作工作台。<br>
-  在一张自由画布上，把剧本、素材、模型与成片连成一条可编辑的生产线。
-</p>
-
-<p align="center">
-  助手推进创作，Skills 沉淀方法，工作流复用步骤；<br>
-  项目、素材与任务留在本机，模型渠道由你决定。
-</p>
-
-<p align="center">
-  <a href="https://github.com/glanderness/LuckyTV/stargazers"><img src="https://img.shields.io/github/stars/glanderness/LuckyTV?style=flat-square&amp;logo=github&amp;label=Stars&amp;labelColor=303030&amp;color=E86C36" alt="LuckyTV GitHub Stars"></a>
-  <a href="https://github.com/glanderness/LuckyTV/releases/latest"><img src="https://img.shields.io/github/v/release/glanderness/LuckyTV?style=flat-square&amp;label=Release&amp;labelColor=303030&amp;color=525252" alt="LuckyTV 最新版本"></a>
-  <a href="QUICKSTART.md#下载与首次打开"><img src="https://img.shields.io/badge/Desktop-macOS%20%7C%20Windows-525252?style=flat-square&amp;labelColor=303030" alt="桌面版支持 macOS 和 Windows"></a>
-  <a href="QUICKSTART.md"><img src="https://img.shields.io/badge/Workspace-Local--first-525252?style=flat-square&amp;labelColor=303030" alt="本地优先工作区"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Source%20Available-525252?style=flat-square&amp;labelColor=303030" alt="源码可用，许可范围见 LICENSE"></a>
-</p>
-
-<p align="center">
-  <a href="https://luckytv.app/"><img src="assets/readme/button-website.svg" width="180" alt="访问 LuckyTV 官网"></a>
-  <a href="https://github.com/glanderness/LuckyTV/releases/latest"><img src="assets/readme/button-download.svg" width="175" alt="下载 LuckyTV 桌面版"></a>
-  <a href="https://luckytv.app/assets/luckytv-wecom-qr.png"><img src="assets/readme/button-community.svg" width="185" alt="扫码加入 LuckyTV 社群"></a>
-  <a href="https://x.com/luckynoode"><img src="assets/readme/button-x.svg" width="180" alt="在 X 关注 @luckynoode"></a>
+  在自由画布上连接剧本、素材、模型与剪辑步骤，<br>
+  把生成过程和结果留在可继续编辑的创作工程中。
 </p>
 
 <p align="center">
   <a href="README.en.md">English</a> ·
-  <a href="#最近更新">最近更新</a> ·
-  <a href="#产品演示">产品演示</a> ·
-  <a href="#工作流">工作流</a> ·
-  <a href="#luckytv-agent">Agent</a> ·
-  <a href="#skills">Skills</a> ·
+  <a href="https://github.com/glanderness/LuckyTV/releases/latest">下载桌面版</a> ·
+  <a href="QUICKSTART.md">快速开始</a> ·
   <a href="docs/content/docs/overview/features.mdx">功能清单</a> ·
-  <a href="QUICKSTART.md">开始使用</a> ·
-  <a href="CONTRIBUTING.md">参与贡献</a>
+  <a href="docs/index.md">全部文档</a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/glanderness/LuckyTV/releases/latest"><img src="https://img.shields.io/github/v/release/glanderness/LuckyTV?style=flat-square&amp;label=Latest%20release&amp;labelColor=303030&amp;color=525252" alt="最新正式版"></a>
+  <a href="https://github.com/glanderness/LuckyTV/stargazers"><img src="https://img.shields.io/github/stars/glanderness/LuckyTV?style=flat-square&amp;logo=github&amp;label=Stars&amp;labelColor=303030&amp;color=E86C36" alt="GitHub Stars"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Source%20Available-525252?style=flat-square&amp;labelColor=303030" alt="源码可用许可，具体范围见 LICENSE"></a>
 </p>
 
 ## LuckyTV 是什么
 
-LuckyTV 是一个跑在你自己电脑上的 AI 视频创作工作台。它把「写故事 → 拆分镜 → 生图生视频 → 剪辑交付」放在同一张画布上；生成结果仍是可编辑的节点，而不是一次性的聊天记录。
+LuckyTV 是运行在本机或自托管环境中的 AI 短剧与视频创作工作台。桌面本地工作区无需注册账号：项目、画布、素材、任务记录和模型配置保存在本机。只有在你发起生成或使用需要联网的服务时，应用才会连接相应的模型供应商或服务。
 
-- **本地工作区**：项目、画布、素材、任务与模型配置保存在本机。没有账号、没有网络时，已有内容仍可打开并继续编辑。
-- **模型自己做主**：可接内置渠道、OpenAI 兼容服务或协议插件，也可继续使用自己的 Key，不绑定单一供应商。
-- **过程可复用**：画布上的处理与生成步骤可保存为版本化工作流，换素材即可复用编排。
-- **可被 Agent 操作**：内置创作助手通过对话搭建节点与连线；Claude Code、Codex 等本机客户端可经 MCP 接入同一份操作合同。
-- **结果可追踪**：任务状态、失败原因、费用预估与生成历史以服务端记录为准；重试与取回不会悄悄重复提交可能收费的请求。
+## 核心能力
 
-LuckyTV 不是必须登录的云端 SaaS。本地桌面工作区无需账号即可使用；设置中另有独立的可选云服务入口，可用于云端登录、点数和托管模型目录。云服务的生产支付与托管模型任务仍需单独部署和验收，不构成本地创作的前置条件；使用自有渠道生成时，费用按对应供应商规则计费。
+- **画布创作**：用节点和连线组织剧本、图片、视频、音频与生成结果；导入素材、编辑提示词、查看生成历史并继续迭代。
+- **模型自由接入**：配置自有 API Key，接入内置渠道、OpenAI 兼容服务、本机模型服务或协议插件；模型能力由所选服务决定，生成可能按供应商规则收费。
+- **创作助手与 Skills**：让助手围绕画布准备创作方案并在确认后推进操作；通过技能市场安装和管理创作方法，也可从外部 Agent 经 MCP 接入本地工作区。
+- **可复用工作流**：把画布步骤封装为有版本的模板，替换输入后再次运行；本地媒体处理可与模型生成组合。
+- **项目、素材与剪辑**：按项目管理章节和素材，使用时间线编排片段、字幕与导出。转写等能力需要相应的本机服务和工具。
+- **本地数据与恢复**：工作区保存在本地；任务状态、生成结果和诊断信息可用于查看进度、继续取回和排查问题。
 
-## 最近更新
+能力范围、使用入口和当前限制见[功能清单](docs/content/docs/overview/features.mdx)。
 
-- **[v2.2.5](https://github.com/glanderness/LuckyTV/releases/tag/v2.2.5)** — 修复画布上传完成后偶发回退「上传中」与替换素材被旧任务覆盖，修复桌面端资源缩略图、独立分镜生成与批量下载编号，升级视频原生截帧与音视频分离，放开内置助手选用大型技能的大小与数量限制并支持长文档按行分段读取。
-- **[v2.2.4](https://github.com/glanderness/LuckyTV/releases/tag/v2.2.4)** — 修复桌面端 Eagle 素材库预览与导入下载，支持自定义模型服务无 `/v1` 前缀地址与手动模型改删，修复提示词长按退格、个人资产库分页计数与生成历史本地视频预览。
-- **[v2.2.3](https://github.com/glanderness/LuckyTV/releases/tag/v2.2.3)** — 接入 Seedream 5.5 图片生成与细粒度图层拆分，优化画布视频首尾帧自动识别与参考预检，修复超分与去字幕终态重试及诊断耗时显示，并补充银盛云枢壹算品牌图标与简介。
-- **[v2.2.2](https://github.com/glanderness/LuckyTV/releases/tag/v2.2.2)** — 上线实时余额与在线充值，完善生成费用预估，升级 DeepSeek Harness 协同与画布视频处理。
-- **[v2.2.1](https://github.com/glanderness/LuckyTV/releases/tag/v2.2.1)** — 新增银盛云枢壹算渠道插件，改版插件与账户设置，改善画布预览及生成报错与重试。
+## 快速开始
 
-[查看全部版本与详细说明](https://github.com/glanderness/LuckyTV/releases)
+1. 从 [LuckyTV Releases](https://github.com/glanderness/LuckyTV/releases/latest) 下载适合系统的桌面包。
+2. 按[安装说明](docs/desktop-install.md)打开应用；Windows 与 macOS 安装包及 Ubuntu 24.04 x64 DEB 的适用方式各不相同。
+3. 首次启动直接进入本地工作区。在「模型配置」中添加可用的模型渠道，再创建项目或画布开始创作。
 
-## 特别鸣谢
+生成需要可访问的模型服务和相应凭据，并可能产生供应商费用。桌面安装、模型配置和从源码构建见[快速开始指南](QUICKSTART.md)。
 
-感谢支持 LuckyTV 持续发展的合作伙伴、赞助商与客户。
+## 部署与开发
 
-<table>
-  <tr><th width="26%" align="center">鸣谢对象</th><th align="center">介绍</th></tr>
-  <tr>
-    <td align="center" valign="middle"><img src="assets/readme/partner-ll2.png" width="32" height="32" alt="ll2.cn 图标"><br><strong>ll2.cn</strong></td>
-    <td><a href="https://hub.ll2.cn?p=rw6t">ll2.cn</a>｜自营算力底座 · 官方直签批价。MiniMax-H3 0.05 元/秒（自部署 768P 满血）；deepseek-v4.1-flash 官方 4 折；Seedance 系列 7 折起；超分 0.018 元/秒；Vega系列 6折起。</td>
-  </tr>
-  <tr>
-    <td align="center" valign="middle"><img src="assets/readme/partner-ysdui.png" width="32" height="32" alt="银盛·云枢壹算图标"><br><strong>银盛·云枢壹算</strong></td>
-    <td><a href="https://www.ysdui.cn/">银盛·云枢壹算</a>是银盛通信有限公司旗下的企业级一站式 AI 服务平台，为企业提供算力支持与 AI 产品解决方案。感谢银盛·云枢壹算为本项目提供的算力支持与生态扶持。</td>
-  </tr>
-  <tr>
-    <td align="center" valign="middle"><img src="assets/readme/partner-tencent-cloud.png" width="32" height="32" alt="腾讯云图标"><br><strong>腾讯云</strong></td>
-    <td><a href="https://cloud.tencent.com/">腾讯云</a>提供云计算、人工智能与音视频服务，覆盖媒体存储、处理和分发等场景，服务开发者与企业的应用建设。感谢腾讯云为本项目提供的算力支持以及生态扶持。</td>
-  </tr>
-  <tr>
-    <td align="center" valign="middle"><img src="assets/readme/partner-byteplus.png" width="32" height="32" alt="BytePlus 图标"><br><strong>BytePlus</strong></td>
-    <td><a href="https://www.byteplus.com/en">BytePlus</a> 源自字节跳动的企业技术服务品牌，面向全球企业提供生成式 AI、云基础设施与音视频解决方案。感谢 BytePlus 海外孵化器对本项目的算力支持与生态扶持。</td>
-  </tr>
-  <tr>
-    <td align="center" valign="middle"><img src="assets/readme/partner-pccooler.png" width="120" alt="超频三标志"><br><strong>超频三</strong></td>
-    <td><a href="https://www.cpspccooler.cn/">超频三</a>是深耕高性能计算硬件与散热系统的上市公司，提供 AI 模组化整机、AI 工作站等产品。结合超频三的硬件研发能力与 LuckyTV 的 AIGC 软件生态，双方将共同探索软硬件一体化的本地 AI 创作解决方案。</td>
-  </tr>
-</table>
+普通用户建议使用桌面版。需要自托管 Web 工作区时，仓库提供 Docker Compose 部署配置：Web 服务通过 3000 端口访问，后端在 Compose 网络内提供 API，SQLite 和资源使用持久化数据卷。该配置面向单机本地工作区，不代表已配置好多用户 SaaS 云服务。
 
-## 产品演示
+- [Docker Compose 配置](docker-compose.yml)
+- [本地优先架构与数据边界](docs/local-first-architecture.md)
+- [桌面端与后端本地开发](docs/desktop-local-development.md)
+- [Linux 安装说明](docs/linux-install.md)
 
-<div>
-  <video src="https://github.com/user-attachments/assets/da4081e0-26bc-424e-b20c-124f92ce6538" controls preload="metadata" playsinline></video>
-</div>
+云端账户、支付和托管模型是与本地工作区分开的可选服务能力，需要单独部署、配置和验收；不是本地使用或自有模型渠道生成的前置条件。
 
-## 工作流
+## 安全与数据
 
-**把跑通的步骤，留给下一次创作。**
+模型请求会按你配置的渠道发送必要的提示词或参考素材；LuckyTV 本地工作区不会因此自动同步到 SaaS 存储。请仅配置你信任的模型服务，并保护 API Key、工作区数据目录、数据库和备份。
 
-将素材、媒体处理与 AI 生成连接成一套可编辑流程。以**单人物替换工作流**为例：输入动作视频和人物参考图，先适配视频帧率，再交给 Seedance 2.0 Fast 生成替换结果。
+生产部署须使用 HTTPS，设置明确的 `CANVAS_CORS_ORIGINS`，并限制数据目录和密钥文件的访问权限。不要将真实密钥、`.env`、数据库或备份提交到仓库。详见[安全策略](SECURITY.md)和[本地优先架构](docs/local-first-architecture.md)。
 
-![单人物替换工作流真实编辑界面：可替换的视频与图片输入、帧率适配、视频生成节点及模型参数](assets/readme/luckytv-character-workflow-editor.png)
+## 文档与参与
 
-<table>
-  <tr><th width="50%">原片</th><th width="50%">人物替换完整版</th></tr>
-  <tr>
-    <td><video src="https://github.com/user-attachments/assets/1d8e5c42-d6be-40f5-be55-504b7381bf90" controls preload="metadata" playsinline></video></td>
-    <td><video src="https://github.com/user-attachments/assets/cadf1e3b-e1fa-4a45-83a0-c8cdacc4d1b1" controls preload="metadata" playsinline></video></td>
-  </tr>
-</table>
+- [完整文档索引](docs/index.md)
+- [功能清单](docs/content/docs/overview/features.mdx)
+- [快速开始](QUICKSTART.md)
+- [桌面安装](docs/desktop-install.md) · [Linux 安装](docs/linux-install.md) · [桌面发布](docs/desktop-release.md)
+- [贡献指南](CONTRIBUTING.md) · [安全策略](SECURITY.md)
+- [许可条款](LICENSE) · [许可范围说明](docs/content/docs/overview/licensing.mdx) · [第三方声明](NOTICE)
 
-[制作记录](docs/content/docs/overview/examples.mdx#工作流单人物替换)
-
-- **把处理与生成串起来**：帧率适配在本地完成，视频与角色图分别作为生成参考。
-- **保留可编辑的配置**：调整节点、连线、模型、提示词和输出参数，保存为模板版本。
-- **换素材，复用编排**：重新绑定动作视频或人物图，沿用处理链路；根据新镜头调整约束与参数。
-
-本地 2.0.1 中的模板版本 13、14 已有成功运行记录。上方完整版还包含逐镜修正、拼接与原声回填，这些步骤尚未全部封装进模板；不代表任意素材一键完成或逐帧保真。模型生成按所用渠道计费。
-
-## LuckyTV Agent
-
-**通过聊天，把故事搭成可编辑的创作工程。**
-
-> 「帮我做一个末日生存题材的爆款短剧。」
-
-在本地案例 **《最后一瓶水》** 中，用户说明创作顺序并确认生成方案，Agent 自行搭建了 **25 个节点、48 条连线**：从剧本架构、8 镜分镜表，到角色、场景、镜头首帧、视频与中文旁白，过程和素材都留在画布上。
-
-<table>
-  <tr><th width="25%">角色设定 · 沈默</th><th width="25%">场景设定 · 水塔配给点</th><th width="25%">生成镜头一</th><th width="25%">生成镜头二</th></tr>
-  <tr>
-    <td><img src="assets/readme/luckytv-agent-drama-role-shenmo.webp" alt="Agent 生成的主角沈默设定图"></td>
-    <td><img src="assets/readme/luckytv-agent-drama-scene-water-tower.webp" alt="Agent 生成的末日水塔配给点场景"></td>
-    <td><video src="https://github.com/user-attachments/assets/0c0e1174-479d-4394-a4b2-7c64a3367e0a" controls preload="metadata" playsinline></video></td>
-    <td><video src="https://github.com/user-attachments/assets/b304bdd1-5a3f-4e96-929b-46a9cbff29bf" controls preload="metadata" playsinline></video></td>
-  </tr>
-</table>
-
-![LuckyTV Agent 实际使用画面：角色与场景节点通过连线关联分镜和视频，右侧显示制作步骤与执行进度](assets/readme/luckytv-agent-drama-canvas.png)
-
-- **先规划**：确定世界观、角色与分镜，写入镜头时长、画面、动作和声音要求。
-- **再执行**：创建节点与参考连线，确认后调用模型，生成角色图、场景图、镜头和旁白。
-- **可检查、可继续**：读取实际产物，核对设定图与分镜首帧，保留成功素材和失败状态，继续调整与编辑。
-- **支持外部 Agent / MCP 接入**：在侧栏「LuckyTV MCP」页一键把 Claude Code、Codex 接入本地画布，并装好一份画布使用说明；Claude Desktop、Cursor 等客户端可生成连接配置接入。详见[外部 Agent 接入](docs/content/docs/backend/external-agents.mdx)。
-
-## Skills
-
-**把创作方法，变成随时可用的技能。**
-
-为创作助手提供特定任务的方法、步骤与要求。浏览技能市场，查看使用条件与文件，再安装指定版本。
-
-![LuckyTV 2.0.1 技能市场：浏览技能、用途和固定版本](assets/readme/luckytv-2.0.1-skills.webp)
-
-| 官方技能 | 本次实际交付 |
-| --- | --- |
-| 双镜头文字分镜 | 咖啡短片：两镜各 4 秒，列出画面、声音与待确认项。 |
-| 采访提纲 | 社区书店：三个开放问题、条件追问、补拍与授权清单。 |
-| 素材清单整理 | 咖啡视频＋清晨照片：用途分类、授权记录与时长、声音缺口。 |
-
-- **按需使用**：启用或停用已安装技能，管理自己的技能库。
-- **保留版本**：查看更新，也可回退到已安装的历史版本。
-- **按习惯改写**：复制为私人版本；作者可准备投稿，分别确认上传与公开送审。
-
-文字技能无需配置多模态模型；涉及图片、视频或音频的技能，按其使用条件配置相应能力。
-
-## 一个画布，完整创作链路
-
-- **生成**：从提示词或参考素材生成文字、图片、视频与音频。
-- **组织**：用节点和连线建立素材关系、创作上下文与生成流程。
-- **加工**：继续裁切、标注、局部重绘、拆分、引用和组合结果。
-- **迭代**：保留过程、复用素材，让一次生成变成可持续演进的工作流。
-
-LuckyTV 同时提供项目库、个人资产库、生成历史、模型渠道与创作工具。后端任务合同仍支持任务状态、日志、重试和恢复，但当前 `/tasks` 页面入口暂未开放，任务状态从创作流程、资产库和诊断入口查看。
-
-## 为什么选择 LuckyTV
-
-| High Performance | Lightweight | AI Native |
-| --- | --- | --- |
-| 面向复杂画布优化渲染、媒体预览与任务处理。 | 本地优先，一个桌面工作区即可开始，能力按需加载。 | Agent 推进创作，Skills 提供方法，工作流复用步骤。 |
-
-## 源码可用，支持自定义与扩展
-
-- 可以自由配置文本、图片、视频与音频模型渠道，不绑定单一 Provider。
-- 项目、画布、素材与任务由统一工作区管理，数据可以本地保存和迁移。
-- 桌面端基于 React、Go 与 Wails，模型协议和工作台能力可继续自定义或者扩展。
-
-## 开始使用
-
-1. [下载桌面版](https://github.com/glanderness/LuckyTV/releases/latest)，按[首次打开说明](QUICKSTART.md#下载与首次打开)进入本地工作区，无需注册。
-2. 在「模型配置」中添加自己的模型渠道：内置渠道、OpenAI 兼容服务或协议插件，填写对应的 Key。
-3. 新建画布，添加参考素材，向创作助手描述目标；也可从节点开始自由创作。
-
-模型配置与源码构建见 [快速开始](QUICKSTART.md)，打包要求见[桌面发布文档](docs/desktop-release.md)。
-
-## 许可
-
-欢迎提交 Issue 和 Pull Request。开发流程与测试要求见 [`CONTRIBUTING.md`](CONTRIBUTING.md)。
-
-仓库采用分范围许可：自首次引入新许可的提交起，符合授权条件的新增原创内容适用 [`BeefTV Source Available License 1.0`](LICENSE)；已按 MIT 发布的历史内容继续适用同文件保留的 MIT 条款，上游和第三方材料保留各自许可。
-
-新许可允许自部署、内部二开及使用 LuckyTV 制作并销售作品；对其覆盖的软件进行商业转售、套壳销售、收费部署或定制交付，以及免费或收费向第三方提供托管功能，均需事先书面授权。独立教程、培训和一般技术咨询可收费，不能借此变相交付软件系统。授权联系：[lucas@bf-labs.cn](mailto:lucas@bf-labs.cn)。
-
-新限制不追溯适用于历史 MIT 内容，也不覆盖第三方独立许可的材料。这是一份源码可用许可，不能将整个仓库视为标准 MIT 或 OSI 定义的开源项目。具体场景及覆盖边界见[许可说明](docs/content/docs/overview/licensing.mdx)，上游来源与第三方归属见 [`NOTICE`](NOTICE)。
-
-## 上游来源与许可
-
-上游来源、版权声明和许可信息见 [`NOTICE`](NOTICE)、[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) 和 [`LICENSE`](LICENSE)。
-
-
-## ⭐ Star History
-
-<a href="https://www.star-history.com/?repos=glanderness%2FLuckyTV&amp;type=date&amp;legend=bottom-right">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=glanderness/LuckyTV&amp;type=date&amp;theme=dark&amp;legend=bottom-right" />
-    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=glanderness/LuckyTV&amp;type=date&amp;legend=bottom-right" />
-    <img alt="LuckyTV GitHub Star History" src="https://api.star-history.com/chart?repos=glanderness/LuckyTV&amp;type=date&amp;legend=bottom-right" />
-  </picture>
-</a>
+欢迎通过 GitHub Issues 和 Pull Requests 参与。LuckyTV 使用源码可用许可；不同文件和历史内容可能适用不同条款，请阅读 [LICENSE](LICENSE)、[许可范围说明](docs/content/docs/overview/licensing.mdx) 与 [NOTICE](NOTICE)。

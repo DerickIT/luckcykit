@@ -28,10 +28,14 @@
 
 ## 当前需求
 
-- [004 云服务生产闭环与 OneAPI 托管模型](004-cloud-hosted-model-oneapi.md)：已批准，实施中；邮箱 OTP、永久点数账本、托管模型与独立管理后台。
+- [008 `luckytv.app` 自建 NewAPI 方案一与分阶段实施](008-luckytv-app-newapi-plan-one.md)：已批准；作为云平台总路线，工程实现、真实外部联调和生产验收尚未完成。
+- [005 微信云账户、点数与 API Token 生产闭环](005-wechat-cloud-production.md)：实施中；生产身份、PostgreSQL、API Token、支付和云 Web 边界，真实生产联调未完成。
+- [004 云服务生产闭环与 OneAPI 托管模型](004-cloud-hosted-model-oneapi.md)：实施中；沙箱身份、点数账本和固定文本数据面基础，不代表真实 NewAPI 已联调。
+- [007 旁白音频时间线](007-narration-audio-timeline.md)：实施中；项目内音频与时间线能力。
+- [006 声明式模型目录](006-declarative-model-catalog.md)：实施中；本地模型能力目录相关改造。
 - [003 恢复短剧项目工作台入口](003-restore-drama-workbench-entry.md)：已批准，实施中；恢复短剧列表/详情入口并保持画布路由兼容。
-- [002 LuckyTV 当前产品需求基线（代码反推）](002-current-product-baseline.md)：根据当前代码和专题文档整理的现状基线；草拟，供产品去留与重写讨论，不代表已逐项验收或确认。
-- [001 微信登录与托管模型云服务](001-wechat-auth-hosted-model-service.md)：未来云服务讨论稿；产品资质与运营决策待确认。
+- [002 LuckyTV 当前产品需求基线（代码反推）](002-current-product-baseline.md)：草拟；记录本地产品现状、退役路径和外部依赖，不代表云服务生产验收。
+- [001 微信登录与托管模型云服务](001-wechat-auth-hosted-model-service.md)：历史讨论稿；生产身份、上游和支付方向已由 004、005、008 收敛。
 - 相关设计：[架构方案](../technical/cloud-service-architecture.md)、[技术设计](../technical/cloud-service.md)、[Skills 设计](../skills/cloud-service-skills.md)。
 
 ## 与其他记录的关系

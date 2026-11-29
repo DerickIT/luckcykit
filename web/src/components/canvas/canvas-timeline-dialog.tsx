@@ -15,7 +15,7 @@ import { CanvasTimelineRuler } from "./canvas-timeline-ruler";
 import { CanvasTimelinePreview } from "./canvas-timeline-preview";
 import { canvasThemes } from "@/lib/canvas-theme";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
-import { buildTimelineFromNodes, isNodeInTimeline, syncTimelineSubtitleClips } from "@/lib/timeline/timeline-build";
+import { buildTimelineFromNodes, ensureTimelinePrimaryAudio, isNodeInTimeline, syncTimelineSubtitleClips } from "@/lib/timeline/timeline-build";
 import { canPlaceAt, clampClipDurationByNeighbors, findNearestAvailablePlacement, planClipMove } from "@/lib/timeline/timeline-placement";
 import { computeSnap } from "@/lib/timeline/timeline-snap";
 import { DEFAULT_AUDIO_TRACK_ID, DEFAULT_VIDEO_TRACK_ID, normalizeTimelineProject } from "@/lib/timeline/timeline-tracks";
@@ -35,6 +35,7 @@ type CanvasTimelineDialogProps = {
     open: boolean;
     nodes: CanvasNodeData[];
     timeline: TimelineProject | null;
+    primaryAudioNodeId?: string;
     onClose: () => void;
     onOpenSubtitleDialog?: (nodeId: string) => void;
     onSave: (timeline: TimelineProject) => void | Promise<void>;
@@ -86,6 +87,7 @@ export function CanvasTimelineDialog({
     onUploadLocalFiles,
     addNodeToTimelineRef,
     addMediaToTimelineRef,
+    primaryAudioNodeId,
     onCreateAssembledNode,
 }: CanvasTimelineDialogProps) {
     const { message } = App.useApp();
@@ -126,7 +128,8 @@ export function CanvasTimelineDialog({
         }
         if (initializedRef.current) return;
         initializedRef.current = true;
-        const base = timeline ? normalizeTimelineProject(timeline) : buildTimelineFromNodes(nodes);
+        const built = timeline ? normalizeTimelineProject(timeline) : buildTimelineFromNodes(nodes, primaryAudioNodeId);
+        const base = timeline && primaryAudioNodeId ? ensureTimelinePrimaryAudio(built, nodes, primaryAudioNodeId) : built;
         const next = timeline ? syncTimelineSubtitleClips(base, nodes) : base;
         setDraft(next);
         setPlayheadMs(0);

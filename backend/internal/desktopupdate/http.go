@@ -96,7 +96,7 @@ func (e *Engine) getBytes(ctx context.Context, rawURL string, maxBytes int64, ti
 }
 
 func (e *Engine) orderedCandidateURLs(artifact PlatformArtifact) []string {
-	return orderArtifactURLs(artifact.CandidateURLs(), preferDomesticSource(e.locale, e.timezone))
+	return artifact.CandidateURLs()
 }
 
 // downloadArchive keeps the bytes it has already received in a per-hash

@@ -5,10 +5,11 @@
 - 负责人：待确认
 - 创建时间：2026-11-24
 - 关联 Issue / PR：无
+- 关联方案：[008 `luckytv.app` 自建 NewAPI 方案一](008-luckytv-app-newapi-plan-one.md)
 
 ## 1. 背景与问题
 
-当前仓库有独立 cloud loopback 沙箱，包含邮箱 OTP、沙箱点数订单、追加式账本和托管模型用量结算，但没有微信 OAuth、真实微信支付、生产数据库或用户 API Token 管理。旧 LuckyTV 外部连接不是本项目生产云账号实现，且生产源已停用。
+当前仓库有独立 cloud loopback 沙箱，包含邮箱 OTP、沙箱点数订单、追加式账本和托管模型用量结算，并已有微信 OAuth、PostgreSQL 配置路径和用户 API Token 的代码基础。真实微信公网联调、支付、生产数据库部署和客户端托管任务闭环仍未完成。旧 LuckyTV 外部连接不是本项目生产云账号实现，且生产源已停用。自建 NewAPI 由 008 定义为 Cloud 的固定上游数据面，不能替代 Cloud 的身份、权限、账本或任务权威。
 
 ## 2. 目标与非目标
 
@@ -38,8 +39,8 @@
 ## 4. 范围与边界
 
 - 涉及服务/数据：`backend/cmd/cloud`、`backend/internal/cloud/**`、独立 `cloud-web/`、云 API 文档和生产配置。
-- 外部系统或依赖：微信开放平台 OAuth、微信支付 Native、PostgreSQL、HTTPS 反向代理、Secret 环境。
-- 权威数据源：云 PostgreSQL；账号、会话、API Token、商品、订单、支付事件、账本、预留和任务均由服务端决定。
+- 外部系统或依赖：微信开放平台 OAuth、微信支付 Native、PostgreSQL、HTTPS 反向代理、Secret 环境、自建 NewAPI 的固定 OpenAI-compatible 数据面。Cloud 只访问 NewAPI 数据面，不集成其管理 API。
+- 权威数据源：云 PostgreSQL；账号、会话、API Token、商品、订单、支付事件、账本、预留、公开模型目录、价格快照和任务均由 Cloud 服务端决定。NewAPI 的上游渠道、供应商 Key 和内部模型 ID 不向客户端公开。
 - 身份：生产必须使用 UnionID；微信 provider identity 独立建号，不按昵称、头像或邮箱自动合并。
 - Token：`Authorization: Bearer lkt_...`，仅允许读取自己的账户、提交托管任务和读取自己的任务；每账号最多 10 个，默认 90 天，可选 7/30/90/365 天。
 - 支付：Native 扫码；只有验签成功的异步通知确认到账；商品金额使用人民币分和正整数点数，订单冻结商品快照。
@@ -69,13 +70,13 @@
 
 ### 职责与数据流
 
-`cloud-web/ -> cloud HTTP -> identity/payment/ledger/task/admin -> PostgreSQL`。微信 OAuth 只由服务端发起和兑换；支付回调只由服务端验签并进入订单/账本事务。桌面通过一次性 handoff code 与云服务兑换会话，不把会话秘密放进 URL。
+`cloud-web/ -> cloud HTTP -> identity/catalog/payment/ledger/task/admin -> PostgreSQL`。微信 OAuth 只由服务端发起和兑换；支付回调只由服务端验签并进入订单/账本事务。桌面通过一次性 handoff code 与云服务兑换会话，不把会话秘密放进 URL。托管文本任务由 Cloud 按公开模型 ID、价格快照和权限解析后，经服务端固定适配器调用自建 NewAPI；NewAPI 不参与 Cloud 客户身份、点数账本或生产运营权限。
 
 ### API / 数据 / 配置变更
 
 - API：新增微信授权、回调、handoff、Cookie 会话和 API Token 合同；保留沙箱端点仅供开发。
 - 数据库迁移：追加 OAuth state、handoff、API Token、支付通知、退款锁定/冲正和限流结构；生产 PostgreSQL 使用独立迁移路径。
-- 配置与部署：生产必须配置 PostgreSQL、微信 OAuth callback/AppID/Secret、HTTPS 代理边界、支付密钥和管理员 MFA/Secret 环境。
+- 配置与部署：生产必须配置 PostgreSQL、微信 OAuth callback/AppID/Secret、HTTPS 代理边界、支付密钥和管理员 MFA/Secret 环境；启用托管模型时还必须配置 Cloud 到 NewAPI 固定数据面的服务端地址和 Key。
 - 文档：同步 HTTP API、数据库、部署和用户/运营页面文档。
 
 ### 失败、权限和恢复
@@ -103,7 +104,7 @@ OAuth state、handoff、验证码和会话均短期、一次性或可撤销；�
 
 ## 10. 风险与开放问题
 
-- 风险：微信审核产品、UnionID 授权范围、支付证书轮换和生产数据库备份尚未由真实部署验证。
+- 风险：微信审核产品、UnionID 授权范围、支付证书轮换、生产数据库备份、自建 NewAPI 的真实模型/usage 语义和 Cloud 到 NewAPI 的网络边界尚未由真实部署验证。
 - 缓解措施：fake provider/payment、fail-closed 配置、不可变账本、幂等约束和独立生产数据目录。
 - 开放问题及决策人：生产域名、运维部署、微信和商户资质、数据库备份责任人、MFA/Secret Manager 方案。
 
@@ -112,3 +113,4 @@ OAuth state、handoff、验证码和会话均短期、一次性或可撤销；�
 | 日期 | 变更 | 原因/决策 |
 | --- | --- | --- |
 | 2026-11-24 | 建立并批准生产闭环规格 | 明确微信登录、API Token、支付、账务、生产数据库和云 Web 边界 |
+| 2026-11-30 | 关联方案一并收敛上游边界 | 生产身份以本记录的微信 UnionID 为准；自建 NewAPI 只提供 Cloud 固定数据面，公开模型、价格、点数和任务仍由 Cloud 负责；真实联调未完成 |

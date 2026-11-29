@@ -1,7 +1,7 @@
 # 好运TV云服务架构方案
 
-- 状态：目标架构与实施记录；当前需求见 [004 云服务生产闭环与 OneAPI 托管模型](../requirements/004-cloud-hosted-model-oneapi.md) 和 [001 微信登录与托管模型服务](../requirements/001-wechat-auth-hosted-model-service.md)。
-- 当前实现仍为 loopback SQLite 开发沙箱；邮箱 OTP 可通过显式 SMTP/TLS 与 HMAC 配置启用；托管文本任务可经固定 OneAPI 数据面并按 usage 结算。独立管理员 bootstrap/session/RBAC 基础已实现，管理运营 API 与生产部署尚未完成。
+- 状态：目标架构与实施记录；当前总路线见 [008 `luckytv.app` 自建 NewAPI 方案一](../requirements/008-luckytv-app-newapi-plan-one.md)，生产身份与部署见 [005 微信云账户、点数与 API Token](../requirements/005-wechat-cloud-production.md)，基础闭环见 [004 云服务生产闭环与 OneAPI 托管模型](../requirements/004-cloud-hosted-model-oneapi.md)。
+- 当前实现仍为 loopback SQLite 开发沙箱；邮箱 OTP 仅用于沙箱/测试；托管文本任务已有固定 OpenAI-compatible 数据面和 usage 结算合同，但真实自建 NewAPI 与模型尚未联调。独立管理员 bootstrap/session/RBAC 基础已实现，管理运营 API 与生产部署尚未完成。
 
 ## 1. 架构决策
 
@@ -12,24 +12,31 @@ LuckyTV Desktop
   ├─ Local workspace API ──> Local Go runtime + SQLite/files
   │                           └─ BYOK providers / local plugins
   └─ Cloud API ─────────────> LuckyTV Cloud (modular monolith)
-                                ├─ Identity (email OTP; WeChat not in current scope)
+                                ├─ Identity (production: WeChat UnionID;
+                                │           sandbox/test: email OTP)
                                 ├─ Catalog & pricing
                                 ├─ Orders & payment adapters
                                 ├─ Credit ledger / reservations
                                 ├─ Hosted model gateway & usage
+                                ├─ SkillHub / skill factory boundary
                                 └─ Operations / audit
                                      ├─ Cloud relational database
                                      ├─ Sandbox payment (real payment deferred)
-                                     └─ OneAPI Chat Completions data plane
+                                     └─ Fixed OpenAI-compatible data plane
+                                          └─ Self-hosted NewAPI
+                                               └─ Provider/model channels
 ```
 
 ## 2. 信任边界与身份
 
 - **本地 workspace identity**：只表示这台安装中的本地数据所有者；维持单用户语义，不随登录变化。
 - **Cloud account**：只用于云 API、云端订单和托管模型权限。不能用来选择本地项目归属。
-- **Cloud session**：桌面端访问云 API 的短期凭据；与模型供应商凭据分离。桌面凭据落地方式需评估操作系统凭据库支持情况。
-- **Provider credentials**：托管模型密钥只在云服务侧存取；BYOK 凭据继续走现有本地渠道配置和安全边界。
+- **Cloud session**：桌面端访问云 API 的短期凭据；生产以微信 UnionID 建立身份，桌面通过一次性 loopback handoff 换取会话，邮箱 OTP 仅用于沙箱/测试。与模型供应商凭据分离。
+- **Provider credentials**：托管模型密钥和 NewAPI 上游配置只在云服务侧存取；BYOK 凭据继续走现有本地渠道配置和安全边界。
+- **SkillHub authorization**：技能市场授权、技能版本和投稿状态是独立边界，不自动等同于 Cloud account，也不能访问点数、任务或 NewAPI 管理面。
 - **Payment credentials**：商户私钥仅由云服务运行环境的秘密管理方式提供，绝不进入客户端或仓库。
+
+客户端只访问 Cloud API。Cloud 通过固定适配器调用自建 NewAPI 的数据面；不集成 NewAPI 管理 API，不接受客户端任意上游 URL、Header、Key、渠道或内部模型 ID。
 
 本地 API 与云 API 使用不同 host/base URL、认证中间件、配置、数据库连接、部署单元和发布门禁。不可通过公开桌面 loopback API、共享本地 owner token 或复用桌面 launch token 实现云认证。
 
@@ -42,7 +49,7 @@ LuckyTV Desktop
 | `pricing` | 商品定价、模型价格、额度换算和计量规则 | 生效中的版本化价格规则 |
 | `payment` | 创建订单、支付方式适配、通知验签、退款与对账 | 订单和支付事件；不直接改余额 |
 | `ledger` | 额度入账、预留、消费、释放、退款/冲正及授权调整 | 不可变账本分录；余额为派生/事务维护视图 |
-| `modelgateway` | 用户/模型权限、供应商路由、密钥访问和请求代理 | 云任务及上游调用关联 |
+| `modelgateway` | 用户/模型权限、公开模型到上游模型映射、固定协议适配和请求代理 | 云任务及上游调用关联；NewAPI 自身负责渠道聚合，不成为 Cloud 的客户或账本权威 |
 | `usage` | 实际用量采集、费用核算、结算协调 | 已确认的用量及结算记录 |
 | `operations` | 审计查询、对账、运营动作、健康与指标 | 操作审计，不承载业务余额规则 |
 
@@ -75,8 +82,8 @@ LuckyTV Desktop
 1. Cloud 验证会话、账号状态、模型权限及请求大小/业务限制。
 2. Pricing 依据模型、参数与供应商合同计算估价或费用上限。
 3. Ledger 原子预留额度；不足则拒绝提交。
-4. Gateway 选择协议实现并以服务端凭据调用上游，持久化云任务和幂等键。
-5. Usage 记录供应商返回用量；Ledger 结算实耗并释放余额，失败/取消依规则释放或部分结算。
+4. Gateway 根据公开模型目录解析服务端上游映射，以服务端凭据调用 NewAPI 固定数据面，持久化云任务和幂等键；客户端不能覆盖上游 URL、Key、内部模型 ID 或价格。
+5. Usage 记录并验证上游返回用量；Ledger 结算实耗并释放余额。超时、5xx、缺失或不可信 usage 进入待核对状态，保留预留且不自动重发。
 6. Desktop 通过云 API 查询任务结果；本地画布只把用户明确选定的结果导入本地。
 
 ## 5. 数据一致性原则
@@ -89,15 +96,17 @@ LuckyTV Desktop
 
 ## 6. 部署与演进
 
-- 一个云服务应用单元、一个受控云数据库和独立秘密管理配置作为首期方向；数据库产品、地域、容灾等级、队列与对象存储尚待运维决策。
+- 一个云服务应用单元、一个受控云数据库、一个独立受控的 NewAPI 上游和分别管理的秘密配置作为首期方向；Cloud 与 NewAPI 的管理面、数据库和凭据相互隔离。数据库产品、地域、容灾等级、队列与对象存储尚待运维决策。
+- Cloud 只访问 NewAPI 固定数据面；NewAPI 管理面不得公开给客户端、Skill 或 Agent。Cloud 的公开模型目录、价格版本、点数账本和客户任务仍是 Cloud 权威，不能由 NewAPI 的渠道配置替代。
 - 微信回调、支付通知和 Cloud API 只在 HTTPS 公网域名上开放；桌面本地 API 不公开。
 - 沙箱、测试和生产使用不同应用、密钥、数据库和支付商户配置；禁止跨环境复用真实凭据。
 - 当模型网关需要独立扩缩容、支付隔离或独立故障域成为实际需求时，再依据现有模块接口拆分服务；客户端 API 尽量保持稳定。
 
-## 7. 需要共同确认
+## 7. 分阶段实施与未完成项
 
-1. 云服务是否确定为独立 Go 服务/独立部署，而不是新增仓库或部署到已有后端？
-2. 目前可用的云主机、域名、数据库和密钥管理方式是什么？
-3. 微信应用类型/审核状态和支付宝商户产品是哪一种？
-4. 首期模型目录、单用户及单任务成本上限如何定？
-5. 用户额度是否过期、是否支持退款、供应商失败时的成本由谁承担？
+1. 先完成 Cloud 身份、Web/API 边界、账号归属、API Token 和错误合同，再接入 SkillHub/技能工厂边界。
+2. 文本托管模型先使用固定 `/v1/chat/completions` 数据面接入自建 NewAPI；图片、音频和视频分别定义适配器，不复用文本合同。
+3. 真实 NewAPI、真实模型 usage、微信公网 OAuth、支付/退款、PostgreSQL 生产迁移、对象存储、运营对账和公网部署均需单独联调与验收。
+4. 具体域名、云主机、数据库、密钥管理、容灾、队列和对象存储仍由运维与产品确定；未确定内容不得写成已完成。
+
+旧 `https://luckytv.app` 官方算力/钱包源已退役；SkillHub 的 `https://luckytv.app/api/luckytv/skillhub/v1` 是独立技能市场路径；本架构中的 `luckytv.app` Cloud API 是新的自有客户服务边界，三者不共享身份、余额或任务权威。

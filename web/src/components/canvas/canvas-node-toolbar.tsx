@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { App, Button, Dropdown, Input, Modal, Tag, Tooltip } from "antd";
 import type { MenuProps } from "antd";
-import { Camera, ChevronDown, ChevronRight, Images, Maximize2, Plus, Settings2, SlidersHorizontal, Sparkles, UserRound } from "lucide-react";
+import { Camera, ChevronDown, ChevronRight, Images, Maximize2, Music2, Plus, Settings2, SlidersHorizontal, Sparkles, UserRound } from "lucide-react";
 
 import { canvasDockStyle } from "@/lib/canvas/canvas-aceternity-style";
 import { ASSET_CATEGORY_OPTIONS } from "@/lib/asset-category";
@@ -34,6 +34,7 @@ type CanvasNodeToolbarProps = {
     onToggleDialog: (node: CanvasNodeData) => void;
     onAnnotate: (node: CanvasNodeData) => void;
     onGenerateImage: (node: CanvasNodeData) => void;
+    onGenerateAudio: (node: CanvasNodeData) => void;
     onUpload: (node: CanvasNodeData) => void;
     onDownload: (node: CanvasNodeData) => void;
     onSaveAsset: (node: CanvasNodeData) => void;
@@ -100,6 +101,7 @@ export function CanvasNodeToolbar({
     onToggleDialog,
     onAnnotate,
     onGenerateImage,
+    onGenerateAudio,
     onUpload,
     onDownload,
     onSaveAsset,
@@ -462,6 +464,7 @@ export function CanvasNodeToolbar({
                     </>
                 ) : (
                     <>
+                        {node?.type === CanvasNodeType.Text ? <NodeDockToolButton tool={{ id: "generate-audio", label: "生成旁白", icon: <Music2 className="size-3.5" />, group: "primary", order: 0, onClick: () => onGenerateAudio(node) }} showTooltip={false} /> : null}
                         {isImage ? <NodeDockToolButton tool={{ id: "ai-upscale", label: "AI超分", icon: <UpscaleToolbarIcon />, group: "process", order: 1, onClick: () => onSuperResolve(node) }} showTooltip={false} /> : null}
                         {(isImage ? imagePrimaryTools : primaryTools).map((tool) => (
                             <NodeDockToolButton key={tool.id} tool={tool} showTooltip={tool.id !== "maskEdit"} />

@@ -14,10 +14,7 @@ permissions:
 
 env:
   GOTOOLCHAIN: local
-  UPDATER_DOWNLOAD_BASE: https://updates.luckyapi.com/luckytv
-  RELEASE_ENDPOINT: ${{ vars.LUCKYTV_R2_ENDPOINT }}
-  RELEASE_BUCKET: luckytv-releases
-  RELEASE_REGION: auto
+  UPDATER_DOWNLOAD_BASE: https://github.com/${{ github.repository }}/releases/download
   PREVIEW_CHANNEL: nightly
 
 jobs:
@@ -30,9 +27,6 @@ jobs:
       base_version: ${{ steps.meta.outputs.base_version }}
       commit: ${{ steps.meta.outputs.commit }}
       published_at: ${{ steps.meta.outputs.published_at }}
-    env:
-      AWS_ACCESS_KEY_ID: ${{ secrets.LUCKYTV_R2_ACCESS_KEY_ID }}
-      AWS_SECRET_ACCESS_KEY: ${{ secrets.LUCKYTV_R2_SECRET_ACCESS_KEY }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -44,20 +38,15 @@ jobs:
           cache: true
           cache-dependency-path: backend/go.sum
 
-      - name: Validate release tooling and storage conditions
+      - name: Validate release tooling and signing keys
         env:
           LUCKYTV_UPDATER_PRIVATE_KEY: ${{ secrets.LUCKYTV_PREVIEW_UPDATER_PRIVATE_KEY }}
           LUCKYTV_UPDATER_PUBLIC_KEY: ${{ vars.LUCKYTV_PREVIEW_UPDATER_PUBLIC_KEY }}
         run: |
           set -euo pipefail
-          python3 -m py_compile scripts/publish-desktop-preview.py scripts/publish-desktop-r2.py
           cd backend
           go test ./cmd/update-release ./internal/desktopupdate
           go run ./cmd/update-release validate-version --version "$(tr -d '[:space:]' < ../VERSION)"
-          if [[ -z "${RELEASE_ENDPOINT:-}" || -z "${AWS_ACCESS_KEY_ID:-}" || -z "${AWS_SECRET_ACCESS_KEY:-}" ]]; then
-            echo "Missing preview R2 endpoint or credentials."
-            exit 1
-          fi
           if [[ -z "${LUCKYTV_UPDATER_PRIVATE_KEY:-}" || -z "${LUCKYTV_UPDATER_PUBLIC_KEY:-}" ]]; then
             echo "Missing preview updater signing secret or public-key variable."
             exit 1
@@ -68,10 +57,6 @@ jobs:
           expected="$(printf '%s' "$LUCKYTV_UPDATER_PUBLIC_KEY" | tr -d '\r\n')"
           test "$derived" = "$expected"
           cd ..
-          python3 scripts/publish-desktop-preview.py check-store \
-            --channel "$PREVIEW_CHANNEL" \
-            --endpoint-url "$RELEASE_ENDPOINT" \
-            --bucket "$RELEASE_BUCKET"
 
       - name: Compute immutable nightly version
         id: meta
@@ -170,6 +155,7 @@ jobs:
           LUCKYTV_UPDATER_CHANNEL: nightly
           LUCKYTV_WAILS_PLATFORM: ${{ matrix.wails_platform }}
           LUCKYTV_UPDATER_PUBLIC_KEY: ${{ vars.LUCKYTV_PREVIEW_UPDATER_PUBLIC_KEY }}
+          LUCKYTV_UPDATER_FEED_URL: https://github.com/${{ github.repository }}/releases/download/${{ needs.preflight.outputs.version }}/desktop-update-nightly.json
         run: ./scripts/build-luckytv-release.sh
 
       - name: Build Windows desktop
@@ -178,6 +164,7 @@ jobs:
           LUCKYTV_BUILD_VERSION: ${{ needs.preflight.outputs.version }}
           LUCKYTV_UPDATER_CHANNEL: nightly
           LUCKYTV_UPDATER_PUBLIC_KEY: ${{ vars.LUCKYTV_PREVIEW_UPDATER_PUBLIC_KEY }}
+          LUCKYTV_UPDATER_FEED_URL: https://github.com/${{ github.repository }}/releases/download/${{ needs.preflight.outputs.version }}/desktop-update-nightly.json
           LUCKYTV_EXTRA_LDFLAGS: -X luckytv/backend/internal/app.depthWindowsManifestPublicKeyBase64=${{ vars.LUCKYTV_PREVIEW_UPDATER_PUBLIC_KEY }}
           CGO_ENABLED: '1'
         shell: pwsh
@@ -210,22 +197,21 @@ jobs:
           if-no-files-found: error
 
   publish:
-    name: Sign and activate nightly feed
+    name: Sign and publish nightly release
     needs: [preflight, build]
     if: ${{ needs.build.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
-      contents: read
+      contents: write
     env:
+      GH_TOKEN: ${{ github.token }}
       VERSION: ${{ needs.preflight.outputs.version }}
       BASE_VERSION: ${{ needs.preflight.outputs.base_version }}
       COMMIT: ${{ needs.preflight.outputs.commit }}
       PUBLISHED_AT: ${{ needs.preflight.outputs.published_at }}
       LUCKYTV_UPDATER_PRIVATE_KEY: ${{ secrets.LUCKYTV_PREVIEW_UPDATER_PRIVATE_KEY }}
       LUCKYTV_UPDATER_PUBLIC_KEY: ${{ vars.LUCKYTV_PREVIEW_UPDATER_PUBLIC_KEY }}
-      AWS_ACCESS_KEY_ID: ${{ secrets.LUCKYTV_R2_ACCESS_KEY_ID }}
-      AWS_SECRET_ACCESS_KEY: ${{ secrets.LUCKYTV_R2_SECRET_ACCESS_KEY }}
     steps:
       - uses: actions/checkout@v4
 
@@ -246,7 +232,6 @@ jobs:
           set -euo pipefail
           test -n "${LUCKYTV_UPDATER_PRIVATE_KEY:-}"
           test -n "${LUCKYTV_UPDATER_PUBLIC_KEY:-}"
-          test -n "${RELEASE_ENDPOINT:-}"
 
       - name: Sign and verify nightly manifest
         working-directory: backend
@@ -264,7 +249,7 @@ jobs:
             --notes "Nightly build from main ($COMMIT)" \
             --private-key "$RUNNER_TEMP/nightly-updater.private" \
             --expect-public-key "$LUCKYTV_UPDATER_PUBLIC_KEY" \
-            --download-base "$UPDATER_DOWNLOAD_BASE/nightly" \
+            --download-base "$UPDATER_DOWNLOAD_BASE" \
             --require-platforms darwin-arm64,darwin-amd64,windows-amd64,linux-amd64 \
             --asset "darwin-arm64=../dist/LuckyTV-${VERSION}-darwin-arm64.zip" \
             --asset "darwin-amd64=../dist/LuckyTV-${VERSION}-darwin-amd64.zip" \
@@ -275,27 +260,9 @@ jobs:
             --envelope ../dist/desktop-update-nightly.json \
             --public-key-text "$LUCKYTV_UPDATER_PUBLIC_KEY"
 
-      - name: Build release verifier
-        working-directory: backend
-        run: go build -o "$RUNNER_TEMP/update-release" ./cmd/update-release
-
-      - name: Stage immutable nightly objects
+      - name: Publish nightly GitHub prerelease
         run: |
           set -euo pipefail
-          python3 scripts/publish-desktop-preview.py stage \
-            --channel nightly \
-            --manifest dist/desktop-update-nightly.json \
-            --assets-dir dist \
-            --verifier "$RUNNER_TEMP/update-release" \
-            --endpoint-url "$RELEASE_ENDPOINT" \
-            --bucket "$RELEASE_BUCKET"
-
-      - name: Activate nightly feed
-        run: |
-          set -euo pipefail
-          python3 scripts/publish-desktop-preview.py activate \
-            --channel nightly \
-            --manifest dist/desktop-update-nightly.json \
-            --verifier "$RUNNER_TEMP/update-release" \
-            --endpoint-url "$RELEASE_ENDPOINT" \
-            --bucket "$RELEASE_BUCKET"
+          gh release create "$VERSION" --prerelease --title "LuckyTV $VERSION" \
+            --notes "Nightly build from $COMMIT" --target "$COMMIT"
+          gh release upload "$VERSION" dist/LuckyTV-"$VERSION"-*.zip dist/desktop-update-nightly.json

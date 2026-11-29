@@ -24,11 +24,9 @@ const (
 	runtimeEnv  = "LUCKYTV_DEPTH_RUNTIME"
 	manifestEnv = "LUCKYTV_DEPTH_MANIFEST_URL"
 
-	componentCOSBase          = "https://luckytv-components-1481187348.cos.ap-guangzhou.myqcloud.com/depth-runtime-v2/"
-	componentR2Base           = "https://updates.luckyapi.com/luckytv/components/depth-runtime-v2/"
-	componentGHBase           = "https://github.com/glanderness/LuckyTV/releases/download/depth-runtime-mirrors-v1/"
-	defaultManifestURL        = componentCOSBase + "depth-runtime-manifest.json"
-	defaultWindowsManifestURL = componentCOSBase + "depth-runtime-manifest.v2.json"
+	componentGHBase           = "https://github.com/DerickIT/luckcykit/releases/download/depth-runtime-v2/"
+	defaultManifestURL        = componentGHBase + "depth-runtime-manifest.json"
+	defaultWindowsManifestURL = componentGHBase + "depth-runtime-manifest.v2.json"
 )
 
 // CreateRequest is the HTTP create body. Handler keeps the app alias.

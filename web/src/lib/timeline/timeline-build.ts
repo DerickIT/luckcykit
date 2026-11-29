@@ -17,7 +17,7 @@ function nodeDurationMs(node: CanvasNodeData, fallbackMs = 4_000): number {
  * - 音频节点 → 音频轨片段（顺序排布）；
  * - 视频节点的字幕条目 → 字幕轨片段（相对该视频片段起点偏移）。
  */
-export function buildTimelineFromNodes(nodes: CanvasNodeData[]): TimelineProject {
+export function buildTimelineFromNodes(nodes: CanvasNodeData[], primaryAudioNodeId?: string): TimelineProject {
     const videoNodes = nodes.filter((node) => node.type === "video" && Boolean(node.metadata?.content || node.metadata?.storageKey));
     const audioNodes = nodes.filter((node) => node.type === "audio" && Boolean(node.metadata?.content || node.metadata?.storageKey));
     const clips: TimelineClip[] = [];
@@ -58,8 +58,11 @@ export function buildTimelineFromNodes(nodes: CanvasNodeData[]): TimelineProject
         videoCursorMs += durationMs;
     }
 
+    const orderedAudioNodes = primaryAudioNodeId
+        ? [...audioNodes.filter((node) => node.id === primaryAudioNodeId), ...audioNodes.filter((node) => node.id !== primaryAudioNodeId)]
+        : audioNodes;
     let audioCursorMs = 0;
-    for (const node of audioNodes) {
+    for (const node of orderedAudioNodes) {
         const durationMs = nodeDurationMs(node);
         clips.push({
             id: `clip-${node.id}`,
@@ -78,14 +81,49 @@ export function buildTimelineFromNodes(nodes: CanvasNodeData[]): TimelineProject
         audioCursorMs += durationMs;
     }
 
+    const primaryAudio = primaryAudioNodeId ? audioNodes.find((node) => node.id === primaryAudioNodeId) : undefined;
+    const primaryDurationMs = primaryAudio ? nodeDurationMs(primaryAudio) : 0;
+
     return {
         version: 2,
         tracks: createDefaultTracks(),
         clips,
-        durationMs: getTimelineVisualEndMs(clips),
+        durationMs: Math.max(getTimelineVisualEndMs(clips), primaryDurationMs),
         updatedAt: new Date().toISOString(),
     };
 }
+
+/** Add the selected narration at time zero without moving existing timeline clips. */
+export function ensureTimelinePrimaryAudio(timeline: TimelineProject, nodes: CanvasNodeData[], nodeId: string): TimelineProject {
+    if (timeline.clips.some((clip) => clip.kind === "audio" && clip.nodeId === nodeId)) return timeline;
+    const node = nodes.find((item) => item.id === nodeId && item.type === "audio" && Boolean(item.metadata?.content || item.metadata?.storageKey));
+    if (!node) return timeline;
+    const track = timeline.tracks.find((item) => item.kind === "audio" && !item.locked) || timeline.tracks.find((item) => item.kind === "audio");
+    if (!track) return timeline;
+    const durationMs = nodeDurationMs(node);
+    const clip: TimelineClip = {
+        id: `clip-${node.id}`,
+        kind: "audio",
+        nodeId: node.id,
+        trackId: track.id,
+        startMs: 0,
+        durationMs,
+        title: node.title || "旁白",
+        sourceStartMs: 0,
+        sourceDurationMs: durationMs,
+        volume: 1,
+        fadeInMs: 0,
+        fadeOutMs: 0,
+    };
+    const clips = [clip, ...timeline.clips];
+    return {
+        ...timeline,
+        clips,
+        durationMs: Math.max(timeline.durationMs, durationMs, getTimelineVisualEndMs(clips)),
+        updatedAt: new Date().toISOString(),
+    };
+}
+
 
 /** 判断某个节点是否已经出现在时间线中（按 nodeId 去重）。 */
 export function isNodeInTimeline(nodeId: string, timeline: TimelineProject | null | undefined): boolean {

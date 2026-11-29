@@ -4,7 +4,6 @@ import (
 	"crypto/ed25519"
 	"encoding/base64"
 	"net/url"
-	"os"
 	"runtime"
 	"strings"
 	"time"
@@ -22,10 +21,10 @@ var (
 )
 
 const (
-	DefaultFeedURL        = "https://updates.luckyapi.com/luckytv/desktop-update-v2.json"
-	LegacyFeedURL         = "https://updates.luckyapi.com/luckytv/desktop-update.json"
-	DefaultBetaFeedURL    = "https://updates.luckyapi.com/luckytv/desktop-update-beta-v1.json"
-	DefaultNightlyFeedURL = "https://updates.luckyapi.com/luckytv/desktop-update-nightly-v1.json"
+	DefaultFeedURL        = "https://github.com/DerickIT/luckcykit/releases/latest/download/desktop-update-v2.json"
+	LegacyFeedURL         = "https://github.com/DerickIT/luckcykit/releases/latest/download/desktop-update.json"
+	DefaultBetaFeedURL    = "https://github.com/DerickIT/luckcykit/releases/latest/download/desktop-update-beta-v1.json"
+	DefaultNightlyFeedURL = "https://github.com/DerickIT/luckcykit/releases/latest/download/desktop-update-nightly.json"
 	helperFlag            = "--luckytv-update-helper"
 	appBundleName         = "LuckyTV.app"
 	linuxBundleName       = "LuckyTV-linux"
@@ -64,7 +63,6 @@ func ParsePublicKey(value string) (ed25519.PublicKey, error) {
 	}
 	return ed25519.PublicKey(raw), nil
 }
-
 func CurrentPlatform() (string, error) {
 	switch runtime.GOOS + "-" + runtime.GOARCH {
 	case "darwin-arm64":
@@ -110,114 +108,4 @@ func configFromVars() (feed string, key ed25519.PublicKey, enabled bool, reason 
 		return "", nil, false, "更新配置无效。"
 	}
 	return feed, key, true, ""
-}
-
-func preferDomesticSource(locale, timezone string) bool {
-	if strings.TrimSpace(locale) == "" && strings.TrimSpace(timezone) == "" {
-		locale = systemLocale()
-		timezone = systemTimezone()
-	}
-	return isMainlandChinaTimezone(timezone) || isMainlandChinaLocale(locale)
-}
-
-func systemLocale() string {
-	for _, key := range []string{"LC_ALL", "LC_MESSAGES", "LANG", "LANGUAGE"} {
-		if val := strings.TrimSpace(os.Getenv(key)); val != "" {
-			return val
-		}
-	}
-	return ""
-}
-
-func systemTimezone() string {
-	if tz := strings.TrimSpace(os.Getenv("TZ")); tz != "" {
-		return tz
-	}
-	if loc := time.Local.String(); loc != "" && !strings.EqualFold(loc, "Local") {
-		return loc
-	}
-	if link, err := os.Readlink("/etc/localtime"); err == nil && link != "" {
-		return link
-	}
-	if data, err := os.ReadFile("/etc/timezone"); err == nil {
-		if tz := strings.TrimSpace(string(data)); tz != "" {
-			return tz
-		}
-	}
-	name, offset := time.Now().Zone()
-	if name == "CST" && offset == 8*3600 {
-		return "Asia/Shanghai"
-	}
-	return ""
-}
-
-func isMainlandChinaLocale(raw string) bool {
-	raw = strings.ToLower(strings.TrimSpace(raw))
-	if raw == "" {
-		return false
-	}
-	fields := strings.FieldsFunc(raw, func(r rune) bool {
-		return r == ':' || r == ';' || r == ',' || r == ' ' || r == '\t'
-	})
-	for _, token := range fields {
-		if idx := strings.IndexAny(token, ".@"); idx >= 0 {
-			token = token[:idx]
-		}
-		token = strings.ReplaceAll(strings.TrimSpace(token), "_", "-")
-		if token == "" {
-			continue
-		}
-		if strings.HasPrefix(token, "zh-tw") || strings.HasPrefix(token, "zh-hk") ||
-			strings.HasPrefix(token, "zh-mo") || strings.HasPrefix(token, "zh-hant") ||
-			strings.HasPrefix(token, "zh-sg") {
-			return false
-		}
-		if token == "zh-cn" || token == "zh-hans" || token == "zh" ||
-			strings.HasPrefix(token, "zh-cn-") || strings.HasPrefix(token, "zh-hans-") ||
-			strings.Contains(token, "simplified") || strings.Contains(token, "china") {
-			return true
-		}
-	}
-	return false
-}
-
-func isMainlandChinaTimezone(raw string) bool {
-	tz := strings.ToLower(strings.ReplaceAll(strings.TrimSpace(raw), "\\", "/"))
-	if tz == "" {
-		return false
-	}
-	switch tz {
-	case "asia/shanghai", "asia/chongqing", "asia/chungking", "asia/harbin", "asia/urumqi", "asia/kashgar", "prc", "china standard time":
-		return true
-	}
-	for _, suffix := range []string{"/asia/shanghai", "/asia/chongqing", "/asia/chungking", "/asia/harbin", "/asia/urumqi", "/asia/kashgar", "/prc"} {
-		if strings.HasSuffix(tz, suffix) {
-			return true
-		}
-	}
-	return false
-}
-
-func isDomesticArtifactURL(rawURL string) bool {
-	parsed, err := url.Parse(strings.TrimSpace(rawURL))
-	if err != nil {
-		return false
-	}
-	host := strings.ToLower(parsed.Hostname())
-	return host == "cnb.cool" || host == "asset.cnb.cool" || strings.HasSuffix(host, ".myqcloud.com")
-}
-
-func orderArtifactURLs(urls []string, preferDomestic bool) []string {
-	if len(urls) <= 1 {
-		return append([]string(nil), urls...)
-	}
-	var primary, secondary []string
-	for _, raw := range urls {
-		if isDomesticArtifactURL(raw) == preferDomestic {
-			primary = append(primary, raw)
-		} else {
-			secondary = append(secondary, raw)
-		}
-	}
-	return append(primary, secondary...)
 }

@@ -1,7 +1,8 @@
 # 云服务中的 Agent 与 Skills 设计
 
-- 状态：讨论稿 v1。本文讨论好运TV产品内的 Agent Skills 如何参与云服务功能，不是 Claude Code 项目指令，也不是已经上线的能力。
-- 关联：[产品需求](../requirements/001-wechat-auth-hosted-model-service.md) · [架构方案](../technical/cloud-service-architecture.md) · [技术设计](../technical/cloud-service.md) · [现有技能格式与执行规则](../content/docs/plugins/skills.mdx)。
+- 状态：讨论稿 v1；与 [008 `luckytv.app` 自建 NewAPI 方案一](../requirements/008-luckytv-app-newapi-plan-one.md) 的产品边界一致，具体工程能力尚未全部上线。
+- 本文讨论 LuckyTV 产品内的 Agent Skills、SkillHub 与技能工厂如何参与云服务功能，不是 Claude Code 项目指令，也不是生产验收记录。
+- 关联：[产品需求](../requirements/001-wechat-auth-hosted-model-service.md) · [生产身份](../requirements/005-wechat-cloud-production.md) · [架构方案](../technical/cloud-service-architecture.md) · [技术设计](../technical/cloud-service.md) · [现有技能格式与执行规则](../content/docs/plugins/skills.mdx)。
 
 ## 1. 定位
 
@@ -11,11 +12,16 @@ Skills 是可版本化的流程说明和领域知识，指导 Agent 使用 Lucky
 
 ## 2. 首期建议边界
 
+SkillHub 和技能工厂属于 `luckytv.app` 的产品/运营域：SkillHub 负责目录、版本、完整性、授权、安装与投稿元数据；技能工厂负责技能草稿、AI 起草、编辑、测试、打包和人工确认投稿。两者都不能成为云账户、点数账本或 NewAPI 管理面的替代品。
+
+本地创建或编辑技能不强制登录；云端保存、投稿、发布和托管模型调用必须经过当前账号、scope、对象归属、幂等和用户确认。技能市场的安装、投稿和版本操作不自动产生云模型点数消费，也不授予托管模型额度。
+
 - 首期可提供非交易型辅助 Skills：模型选择说明、生成参数解释、任务状态查询说明、费用预估解释、订单/额度查询说明、创作流程模板。
 - AI 可根据用户请求生成草稿，例如分镜、提示词、工作流计划；应用具体提交前由真实工具和服务端合同校验。
 - 支付下单可以由用户在明确确认后通过正式 UI/API 完成；Agent 不可自行确认支付、伪造支付回调或确认到账。
 - Agent 不可自行执行退款、调整额度、修改模型价格、绑定/解绑账号、切换云账号或访问其他账号任务。
 - 托管模型任务必须走与非 Agent 请求相同的服务端授权、额度预留、幂等和结算路径；不能因调用来源是 Agent 而绕过规则。
+- Skill、Agent 和技能工厂不得读取 NewAPI API Key、修改公开模型价格、调用 NewAPI 管理 API、释放/结算其他账号预留或访问其他账号任务。图片、音频和视频接入后也必须分别使用服务端受控适配器。
 
 ## 3. 工具分级
 
@@ -68,5 +74,5 @@ description: 帮助用户理解好运TV托管模型、费用估算与任务状�
 1. 首期是否需要 Agent 直接提交托管模型生成，还是先仅给目录、估价和任务查询工具？
 2. 付费操作统一复用画布现有确认 UI，还是增加云额度专用确认步骤？
 3. 云端 Agent 是否复用现有 Durable/pi 宿主，或首期完全不做云端 Agent？建议不因登录/计费立项顺带迁移 Agent 执行运行时。
-4. Skill 市场是否仅本地安装与版本同步，还是需要云账号关联；是否完全不涉及付费权益？
+4. SkillHub 当前的远程服务和云账号关联范围仍需实现确认；本方案先确定技能市场不等于云模型计费，不提供技能付费权益或点数分成。
 5. 日志、对话记录和素材引用是否留在本地；若上传云端，需独立隐私与保留需求。

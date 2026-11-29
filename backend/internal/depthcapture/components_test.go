@@ -5,7 +5,6 @@ import (
 	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
-	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -38,7 +37,11 @@ func TestComponentManifestMirrorsRespectExplicitOverride(t *testing.T) {
 			if platform == "windows-amd64" {
 				name = "depth-runtime-manifest.v2.json"
 			}
-			if options.ManifestURL != componentCOSBase+name || !reflect.DeepEqual(options.ManifestMirrors, []string{componentR2Base + name, componentGHBase + name}) {
+			expectedManifest := defaultManifestURL
+			if platform == "windows-amd64" {
+				expectedManifest = defaultWindowsManifestURL
+			}
+			if options.ManifestURL != expectedManifest || len(options.ManifestMirrors) != 1 || options.ManifestMirrors[0] != componentGHBase+name {
 				t.Fatalf("default sources: %+v", options)
 			}
 		}

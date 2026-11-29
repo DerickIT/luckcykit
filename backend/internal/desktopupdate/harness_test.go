@@ -112,7 +112,7 @@ func WriteWindowsLayout(root, marker string) error {
 func DarwinZipFiles(marker string) (map[string][]byte, map[string]bool) {
 	files := map[string][]byte{
 		"LuckyTV.app/Contents/MacOS/LuckyTV":                                     []byte("#!/bin/sh\necho " + marker + "\n"),
-		"LuckyTV.app/Contents/Info.plist":                                       []byte("<plist></plist>"),
+		"LuckyTV.app/Contents/Info.plist":                                        []byte("<plist></plist>"),
 		"LuckyTV.app/Contents/Resources/plugin-packages/official.luckytv-plugin": []byte("official-" + marker),
 	}
 	files["LuckyTV.app/Contents/MacOS/cli/luckytv"] = []byte("#!/bin/sh\necho cli-" + marker + "\n")
@@ -126,8 +126,8 @@ func DarwinZipFiles(marker string) (map[string][]byte, map[string]bool) {
 
 func WindowsZipFiles(marker string) (map[string][]byte, map[string]bool) {
 	files := map[string][]byte{
-		"LuckyTV.exe":                             []byte("MZ-" + marker),
-		"cli/luckytv.exe":                         []byte("MZ-cli-" + marker),
+		"LuckyTV.exe":     []byte("MZ-" + marker),
+		"cli/luckytv.exe": []byte("MZ-cli-" + marker),
 		"plugin-packages/official.luckytv-plugin": []byte("official-" + marker),
 	}
 	for name, body := range agentFiles("runtime/node.exe", marker) {

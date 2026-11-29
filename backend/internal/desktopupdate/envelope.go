@@ -293,24 +293,13 @@ func validateArtifactURL(raw string, requireKnownDomain bool) error {
 }
 
 func isKnownArtifactURL(parsed *url.URL) bool {
-	if parsed == nil {
-		return false
-	}
-	switch strings.ToLower(parsed.Hostname()) {
-	case "updates.luckyapi.com":
-		return strings.HasPrefix(parsed.Path, "/luckytv/")
-	case "cnb.cool":
-		return strings.HasPrefix(parsed.Path, "/luckytv-downloads/desktop/-/releases/download/")
-	case "luckytv-components-1481187348.cos.ap-guangzhou.myqcloud.com":
-		return strings.HasPrefix(parsed.Path, "/luckytv/")
-	default:
-		return false
-	}
+	return parsed != nil && strings.EqualFold(parsed.Hostname(), "github.com") &&
+		strings.HasPrefix(parsed.Path, "/DerickIT/luckcykit/releases/download/")
 }
 
 func isKnownDownloadHost(host string) bool {
 	switch strings.ToLower(strings.TrimSpace(host)) {
-	case "updates.luckyapi.com", "cnb.cool", "luckytv-components-1481187348.cos.ap-guangzhou.myqcloud.com":
+	case "github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com":
 		return true
 	default:
 		return false
@@ -318,7 +307,7 @@ func isKnownDownloadHost(host string) bool {
 }
 
 func isKnownRedirectHost(host string) bool {
-	return isKnownDownloadHost(host) || strings.EqualFold(strings.TrimSpace(host), "asset.cnb.cool")
+	return isKnownDownloadHost(host)
 }
 
 func platformArtifact(payload Payload, platform string) (PlatformArtifact, error) {

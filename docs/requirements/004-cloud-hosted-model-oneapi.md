@@ -3,27 +3,28 @@
 - 编号：`004`
 - 状态：实施中
 - 创建时间：2026-11-20
-- 关联需求：[001 微信登录与托管模型云服务](001-wechat-auth-hosted-model-service.md)
+- 关联需求：[001 微信登录与托管模型云服务](001-wechat-auth-hosted-model-service.md) · [005 微信云账户、点数与 API Token 生产闭环](005-wechat-cloud-production.md) · [008 `luckytv.app` 自建 NewAPI 方案一](008-luckytv-app-newapi-plan-one.md)
 
 ## 1. 背景与问题
 
-当前独立云服务仍是 loopback 开发沙箱，仅支持显式启用的模拟身份和沙箱充值。目标业务已确认使用邮箱一次性验证码登录、一次性购买永久点数、按模型 token 用量结算，并由独立运营后台管理版本化商品与模型价格；OneAPI 只承担模型调用数据面。
+当前独立云服务仍是 loopback 开发沙箱，仅支持显式启用的模拟身份和沙箱充值。本文记录云服务基础闭环：邮箱一次性验证码仅用于沙箱/测试，生产身份以后续需求 005 的微信 UnionID 方案为准；托管文本模型通过自建 NewAPI 提供的固定 OpenAI-compatible 数据面调用，OneAPI 是现有代码中的配置命名和协议抽象。独立运营后台、真实上游和生产部署仍未完成。
 
 ## 2. 目标与非目标
 
 ### 目标
 
-- 建立云端邮箱 OTP 无密码登录和可撤销会话。
+- 为沙箱/测试提供邮箱 OTP 无密码登录和可撤销会话；生产身份由需求 005 定义。
 - 建立永久有效的整数点数充值、预留、结算和不可变账本合同。
-- 通过固定 OpenAI-compatible Chat Completions 数据面接入 OneAPI，按已发布模型价格版本调用。
+- 通过自建 NewAPI 的固定 OpenAI-compatible Chat Completions 数据面，按服务端模型和价格快照调用文本模型。
 - 建立独立 cloud admin、RBAC、一次性首管引导与追加式审计。
 - 保持未配置生产依赖时 fail closed，并以 fake 服务完成本地行为验收。
 
 ### 非目标
 
-- 本阶段不接真实支付、真实 SMTP、真实 OneAPI/模型或执行生产部署。
-- 不集成 OneAPI 管理 API，不暴露管理 Key。
+- 本阶段不接真实支付、真实 SMTP、真实 NewAPI/模型或执行生产部署。
+- 不集成 NewAPI 管理 API，不暴露管理 Key；客户端不能提供任意上游 URL、Key、内部模型 ID 或价格。
 - 不改本地 workspace 身份、权限、数据表、BYOK 或 `internal/app`。
+- 不覆盖图片、音频和视频适配器，不把文本合同扩展成媒体合同。
 - 不把 SQLite 沙箱视作生产数据库，不虚构点数费率。
 
 ## 3. 用户场景与需求
@@ -34,7 +35,7 @@
 ## 4. 范围与边界
 
 - 涉及服务/数据：`backend/cmd/cloud`、`backend/internal/cloud/**`、云需求与架构/技术设计文档。
-- 外部系统或依赖：邮件发送器、OneAPI Chat Completions 数据面；首期支付使用沙箱适配器。
+- 外部系统或依赖：邮件发送器、自建 NewAPI 的固定 Chat Completions 数据面；首期支付使用沙箱适配器。
 - 权限与数据归属：cloud account/session 与 cloud admin/session 均独立于本地 workspace；服务端数据库是账号、价格、订单和账本权威来源。
 - 明确不改变的现有行为：本地服务、BYOK、沙箱 subject 登录及沙箱支付边界。
 
@@ -43,15 +44,15 @@
 - [x] OTP 单次消费、过期、错误次数上限、请求频控、会话撤销和账号枚举中性响应通过行为测试。
 - [ ] 商品/模型价格版本在任务创建时冻结；当前已冻结模型价格快照，后台版本化维护 API 尚未开放。
 - [x] 任务创建先按最大输入与输出上限原子预留，成功后按可信 usage 结算并释放余量；未知状态不重发且保留预留。
-- [x] OneAPI fake 验证固定路径、服务端认证、模型映射、usage 和超时行为；客户端不能提供上游地址、密钥、模型 ID 或费率。
+- [x] 固定 OpenAI-compatible fake gateway 验证路径、服务端认证、模型映射、usage 和超时行为；客户端不能提供上游地址、密钥、内部模型 ID 或费率。
 - [x] 独立 cloud admin 的一次性 bootstrap、RBAC、跨账号/越权拒绝和审计基础约束通过行为测试；运营写 API 尚未开放。
 - [ ] 云存储迁移不创建本地 workspace 表；账本追加式；密钥不进入响应、日志或文档。
-- [ ] 生产环境必需项缺失时启动失败；不执行真实 SMTP、支付、OneAPI/模型调用或部署。
+- [ ] 生产环境必需项缺失时启动失败；不执行真实 SMTP、支付、自建 NewAPI/模型调用或部署。
 
 ## 6. 约束与决策
 
-- 已确认决策：邮箱 OTP 无密码；一次性充值；点数永久有效；按模型输入/输出 token 整数费率；按最大输入 token 与本次输出上限预留；OneAPI 只用于模型调用；首期沙箱支付；独立管理员及一次性 bootstrap；后台版本化维护价格。
-- 待确认问题：生产数据库/迁移与备份方案、域名/TLS/可信代理、SMTP/秘密管理、OneAPI 模型与 usage 语义、实际费率和未知任务对账责任人。
+- 已确认决策：邮箱 OTP 仅用于沙箱/测试；一次性充值；点数永久有效；按模型输入/输出 token 整数费率；按最大输入 token 与本次输出上限预留；自建 NewAPI 只提供固定模型调用数据面；首期沙箱支付；独立管理员及一次性 bootstrap；后台版本化维护价格由后续运营 API 完成。
+- 待确认问题：生产数据库/迁移与备份方案、域名/TLS/可信代理、SMTP/秘密管理、真实 NewAPI 模型与 usage 语义、实际费率和未知任务对账责任人。
 - 兼容性/迁移约束：云服务与本地 workspace 数据隔离；已发布迁移不改写；已有沙箱数据需兼容。
 - 安全、隐私、费用、频率或合规约束：验证码与会话秘密只存摘要；账本只追加；未知上游状态不得按零成本结算或自动重发。
 - 依赖或禁止事项：禁止真实服务凭据、真实付费调用、真实支付、生产 OAuth/邮件发送或未经授权的部署。
@@ -60,13 +61,13 @@
 
 ### 职责与数据流
 
-HTTP -> cloud handler -> cloud identity/catalog/task/admin service -> cloud-only persistence；模型调用经固定 OneAPI 数据面适配器。价格和账本规则归服务端，客户端不能指定可信上游配置。
+HTTP -> cloud handler -> cloud identity/catalog/task/admin service -> cloud-only persistence；文本模型调用经自建 NewAPI 的固定 OpenAI-compatible 数据面适配器。价格和账本规则归服务端，客户端不能指定可信上游 URL、密钥、内部模型 ID 或价格。
 
 ### API / 数据 / 配置变更
 
 - API：逐阶段新增邮箱认证、任务与管理员接口。
 - 数据库迁移：新增云专属版本化数据结构与迁移；保留既有沙箱数据。
-- 配置与部署：邮件、生产数据库、TLS/可信代理、OneAPI 等外部参数缺失时生产启动失败。
+- 配置与部署：邮件、生产数据库、TLS/可信代理、自建 NewAPI 等外部参数缺失时生产启动失败；托管模型关闭时，上游配置按当前代码条件可不提供。
 - 文档：同步架构与技术设计；只记录已实现和实际验证状态。
 
 ### 失败、权限和恢复
@@ -77,7 +78,7 @@ HTTP -> cloud handler -> cloud identity/catalog/task/admin service -> cloud-only
 
 - [x] 探查现有云调用链、沙箱边界与测试
 - [ ] 实现 OTP 身份、session 与邮件发送接口
-- [ ] 实现版本化目录、OneAPI fake adapter、任务与预留结算
+- [ ] 实现动态版本化目录、固定 OpenAI-compatible fake gateway、任务与预留结算运营接口
 - [ ] 实现独立 cloud admin、RBAC、bootstrap 与审计
 - [x] 整理云迁移和生产配置 fail-closed 合同
 - [x] 更新文档、执行聚焦测试与结构/死代码约束检查
@@ -88,12 +89,12 @@ HTTP -> cloud handler -> cloud identity/catalog/task/admin service -> cloud-only
 | --- | --- | --- |
 | 自动化测试 | 通过 | `go test ./internal/cloud/... ./cmd/cloud/...`：42 项通过；`go test -race ./internal/cloud/... ./cmd/cloud/...`：42 项通过 |
 | 构建/静态检查 | 通过 | 云测试编译通过；`node scripts/structure-budget.mjs` 与 `node scripts/deadcode-budget.mjs` 通过；`git diff --check` 通过 |
-| 手工/端到端验收 | 未执行 | 未启动公网服务；不调用真实邮件、OneAPI、模型或支付服务 |
-| 安全与数据检查 | 通过 | 云/本地表隔离、hash-only 验证码/会话、append-only ledger/audit、固定 OneAPI 数据面由行为测试覆盖 |
+| 手工/端到端验收 | 未执行 | 未启动公网服务；不调用真实邮件、自建 NewAPI、模型或支付服务 |
+| 安全与数据检查 | 通过 | 云/本地表隔离、hash-only 验证码/会话、append-only ledger/audit、固定 OpenAI-compatible 数据面由行为测试覆盖 |
 
 ## 10. 风险与开放问题
 
-- 风险：OneAPI 的模型用量语义、超时后任务状态及生产数据库合同尚未由真实部署验证。
+- 风险：自建 NewAPI 的模型用量语义、超时后任务状态及生产数据库合同尚未由真实部署验证；当前代码中的 OneAPI 配置名仍是兼容数据面的历史命名。
 - 缓解措施：fake gateway 行为测试；未知上游状态不自动重试；生产配置缺项拒绝启动。
 - 开放问题及决策人：见第 6 节待确认问题，需由产品/运维提供后续验收条件。
 
@@ -101,5 +102,6 @@ HTTP -> cloud handler -> cloud identity/catalog/task/admin service -> cloud-only
 
 | 日期 | 变更 | 原因/决策 |
 | --- | --- | --- |
-| 2026-11-20 | 建立并批准云生产闭环范围 | 记录已确认认证、计费、OneAPI、管理员与外部依赖边界 |
-| 2026-11-20 | OTP、任务预留结算、OneAPI 数据面与 admin 基础能力完成首轮实现 | cloud 行为/race 测试及结构、死代码门禁通过；管理运营 API、生产数据库与真实外部联调仍未完成 |
+| 2026-11-20 | 建立并批准云生产闭环范围 | 记录已确认认证、计费、固定 OpenAI-compatible 数据面、管理员与外部依赖边界 |
+| 2026-11-20 | OTP、任务预留结算、固定数据面与 admin 基础能力完成首轮实现 | cloud 行为/race 测试及结构、死代码门禁通过；管理运营 API、生产数据库与真实外部联调仍未完成 |
+| 2026-11-30 | 与方案一统一术语和阶段边界 | 邮箱 OTP 降为沙箱/测试身份；自建 NewAPI 是固定数据面的选定上游，OneAPI 保留为现有代码配置命名；图片、音频、视频和真实 NewAPI 联调不在本需求验收范围 |
