@@ -658,8 +658,4 @@ jobs:
     uses: ./.github/workflows/mirror-desktop.yml
     with:
       version: ${{ needs.preflight.outputs.version }}
-    secrets:
-      BEEFTV_CNB_TRIGGER_TOKEN: ${{ secrets.BEEFTV_CNB_TRIGGER_TOKEN }}
-      LUCKYTV_UPDATER_PRIVATE_KEY: ${{ secrets.BEEFTV_UPDATER_PRIVATE_KEY }}
-      BEEFTV_R2_ACCESS_KEY_ID: ${{ secrets.BEEFTV_R2_ACCESS_KEY_ID }}
-      BEEFTV_R2_SECRET_ACCESS_KEY: ${{ secrets.BEEFTV_R2_SECRET_ACCESS_KEY }}
+    secrets: inherit
