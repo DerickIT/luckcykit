@@ -51,7 +51,7 @@ LuckyTV is an AI video production workspace that runs on your own computer. It k
 - **Agent-operable**: the built-in assistant builds nodes and connections through conversation; Claude Code, Codex, and other local clients can operate the same contract over MCP.
 - **Traceable results**: task state, failure reasons, cost estimates, and generation history come from the server-side record; retries and recovery never silently resubmit a billable request.
 
-LuckyTV is not a cloud SaaS you must sign in to. Accounts, sign-in, and hosted models remain an optional direction and are not prerequisites for local creation; generation is billed by the provider you choose.
+LuckyTV is not a cloud SaaS you must sign in to. The local desktop workspace works without an account. Settings also contains an optional, separate cloud service entry for cloud sign-in, points, and a hosted-model catalog; production payment and hosted-model task delivery still require separate deployment and acceptance, and neither is required for local creation. BYOK generation is billed by the provider you choose.
 
 ## Recent updates
 
@@ -173,7 +173,7 @@ Text-only skills do not require a multimodal model. Skills involving images, vid
 - **Refine:** Crop, annotate, inpaint, split, reference, and combine results.
 - **Iterate:** Keep your process and reuse assets, turning a single generation into an evolving workflow.
 
-LuckyTV also includes project and personal asset libraries, asynchronous tasks, model providers, and creative tools.
+LuckyTV also includes project and personal asset libraries, generation history, model providers, and creative tools. The backend still supports task state, logs, retry, and recovery contracts, but the `/tasks` page is currently not exposed; task state is viewed from creation flows, the asset library, and diagnostics.
 
 ## Why LuckyTV
 
