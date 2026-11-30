@@ -6,6 +6,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 
 ROOT = Path(__file__).resolve().parents[1]
 SUFFIXES = {'darwin-arm64': '.dmg', 'darwin-amd64': '.dmg',
@@ -32,8 +33,22 @@ def package(version, platform, payload, output):
             subprocess.run(['ditto', str(payload), str(stage / 'LuckyTV.app')], check=True)
             (stage / 'Applications').symlink_to('/Applications')
             shutil.copy2(ROOT / 'docs/desktop-install.md', stage / 'Installation.txt')
-            subprocess.run(['hdiutil', 'create', '-volname', 'LuckyTV', '-srcfolder', str(stage),
-                            '-fs', 'HFS+', '-nospotlight', '-format', 'UDZO', '-verbose', '-ov', str(output)], check=True)
+            # Shared CI runners occasionally fail DMG finalization with "Resource busy"
+            # while the transient volume is still held. -nobrowse keeps Finder from
+            # claiming the volume, and a short retry with a forced detach recovers.
+            volume = Path('/Volumes/LuckyTV')
+            for attempt in range(1, 4):
+                if volume.exists():
+                    subprocess.run(['hdiutil', 'detach', str(volume), '-force'], capture_output=True)
+                result = subprocess.run(['hdiutil', 'create', '-volname', 'LuckyTV', '-srcfolder', str(stage),
+                                         '-fs', 'HFS+', '-nospotlight', '-nobrowse', '-format', 'UDZO',
+                                         '-verbose', '-ov', str(output)])
+                if result.returncode == 0:
+                    break
+                print(f'hdiutil create attempt {attempt} failed with exit {result.returncode}')
+                time.sleep(10)
+            else:
+                raise RuntimeError('hdiutil create failed after retries')
     elif platform == 'windows-amd64':
         compiler = shutil.which('makensis') or r'C:\Program Files (x86)\NSIS\makensis.exe'
         with tempfile.TemporaryDirectory(prefix='luckytv-nsis-') as directory:
