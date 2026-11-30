@@ -16,6 +16,21 @@ function run(command, args, cwd) {
   if (result.error || result.status !== 0) throw new Error(`${command} failed: ${result.error?.message || result.stderr || result.stdout}`);
   return result.stdout.trim();
 }
+// Windows runners intermittently reject the directory swap with EPERM/EBUSY while
+// Defender or a just-exited child process still holds a handle on the staged tree.
+// Retry briefly instead of failing an otherwise complete release build.
+function movePath(from, to, attempts = 6) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      renameSync(from, to);
+      return;
+    } catch (error) {
+      if (attempt >= attempts || !['EPERM', 'EBUSY', 'EACCES'].includes(error.code)) throw error;
+      const until = Date.now() + 250 * attempt;
+      while (Date.now() < until) { /* synchronous backoff */ }
+    }
+  }
+}
 export function verifyRuntime(runtime, target) {
   if (!runtime) throw new Error('LUCKYTV_NODE_RUNTIME is required; release builds cannot use global Node');
   const expected = targets[target];
@@ -113,13 +128,13 @@ export function packageAgentHost({ runtime, target, destination, source = path.j
     let movedExisting = false;
     try {
       if (existsSync(destinationPath)) {
-        renameSync(destinationPath, previous);
+        movePath(destinationPath, previous);
         movedExisting = true;
       }
-      renameSync(stage, destinationPath);
+      movePath(stage, destinationPath);
     } catch (error) {
       if (movedExisting && existsSync(previous) && !existsSync(destinationPath)) {
-        renameSync(previous, destinationPath);
+        movePath(previous, destinationPath);
       }
       throw error;
     }
