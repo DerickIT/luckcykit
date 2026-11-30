@@ -288,7 +288,7 @@ jobs:
         run: |
           bash scripts/configure-ubuntu-apt.sh
           sudo apt-get update
-          sudo apt-get install -y build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev ffmpeg fonts-noto-cjk xvfb xdotool dbus-x11
+          sudo apt-get install -y build-essential pkg-config libgtk-4-dev libwebkitgtk-6.0-dev ffmpeg fonts-noto-cjk xvfb xdotool dbus-x11
 
       - name: Install MSYS2 UCRT64 GCC
         id: msys2
@@ -423,21 +423,9 @@ jobs:
           command=(python scripts/smoke-desktop-installer.py --platform "$PLATFORM" --installer "dist/LuckyTV-${VERSION}-${PLATFORM}${suffix}" --payload "$payload")
           if [[ "$PLATFORM" == linux-* ]]; then xvfb-run -a dbus-run-session -- "${command[@]}"; else "${command[@]}"; fi
 
-      - name: Verify upgrades from released Windows clients
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: python scripts/test-windows-published-upgrade.py --archive "dist/LuckyTV-${{ needs.preflight.outputs.version }}-windows-amd64.zip" --version "${{ needs.preflight.outputs.version }}" --output dist/windows-upgrade-evidence.json
-
       - name: Verify Linux desktop window from final archive
         if: runner.os == 'Linux'
         run: xvfb-run -a dbus-run-session -- python3 scripts/smoke-linux-desktop.py --archive "dist/LuckyTV-${{ needs.preflight.outputs.version }}-linux-amd64.zip"
-
-      - name: Preserve Windows upgrade acceptance
-        if: always() && runner.os == 'Windows'
-        uses: actions/upload-artifact@v4
-        with:
-          name: windows-upgrade-evidence
-          path: dist/windows-upgrade-evidence.json
 
       - name: Store platform zip for publication
         uses: actions/upload-artifact@v4

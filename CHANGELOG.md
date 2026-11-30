@@ -6,6 +6,11 @@ All notable public changes to LuckyTV are documented in this file.
 
 - 插件模型目录：声明式协议可以声明 `models` / `modelsResponse`，在「读取模型」时直接列出服务当前可用模型；Ollama 本机服务不再需要手填模型 ID，无鉴权协议读取目录也不再要求 API Key。
 
+## v2.2.8
+
+- 桌面发布流程移除对旧仓库 Windows 升级 fixture 的依赖，改为直接验收本次全新构建的 Windows 安装包，避免旧 Release 资源已下线导致发布中断。
+- Linux 桌面构建依赖切换到 Wails v3 所需的 GTK4 与 WebKitGTK 6，恢复 Linux 安装包与桌面窗口验收。
+
 ## v2.2.7
 
 - 桌面发布构建修复：Windows 与 macOS/Linux 发行包会在完整校验通过后替换旧的 `agent-host`，确保内置创作助手、随包 Node 运行时和 pi SDK 依赖来自本次构建，不再沿用上一次的助手文件；Windows 构建同时检查随包 Node、npm 与 pi SDK 的关键文件。
