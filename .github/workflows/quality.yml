@@ -123,6 +123,15 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
+      # govulncheck type-checks the shipped entrypoints, and the desktop entrypoint
+      # links Wails' GTK4/WebKitGTK bindings through cgo. Without the dev headers the
+      # scan fails to load packages instead of reporting vulnerabilities.
+      - name: Install native headers for Go package loading
+        run: |
+          bash scripts/configure-ubuntu-apt.sh
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config libgtk-4-dev libwebkitgtk-6.0-dev
       # Reachable-vulnerability analysis for shipped Go entrypoints. Module-graph
       # advisories that no binary imports are tracked in
       # docs/technical/dependency-security.md instead of failing this gate.
