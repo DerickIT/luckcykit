@@ -232,7 +232,7 @@ $node = Join-Path $distRoot "agent-host\runtime\node.exe"
 foreach ($required in @($exe, $agentHostFile, $node, (Join-Path $distRoot "agent-host\media-runtime\ffmpeg.exe"), (Join-Path $distRoot "agent-host\media-runtime\ffprobe.exe"))) {
     if (-not (Test-Path $required -PathType Leaf)) { throw "构建产物缺少：$required" }
 }
-Write-Host "" 
+Write-Host ""
 Write-Host "构建完成" -ForegroundColor Green
 Write-Host "目录：$distRoot"
 if (-not $SkipZip) { Write-Host "ZIP：$zipPath" }
