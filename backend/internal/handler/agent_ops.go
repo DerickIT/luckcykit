@@ -15,6 +15,7 @@ import (
 	"luckytv/backend/internal/app"
 	"luckytv/backend/internal/assistantturns"
 	"luckytv/backend/internal/canvas"
+	"luckytv/backend/internal/localdiag"
 	"luckytv/backend/internal/operations"
 	"luckytv/backend/internal/skills"
 	httptransport "luckytv/backend/internal/transport/http"
@@ -42,7 +43,7 @@ func RegisterAgentOpsRoutes(r gin.IRouter, svc agentOpsService, store *agentops.
 
 	r.GET("/ops", func(c *gin.Context) {
 		if !isLoopbackRequest(c.Request) {
-			fail(c, http.StatusForbidden, app.BadAuthRequest("操作层只接受本机请求"))
+			failLocalGuard(c, "操作层只接受本机请求")
 			return
 		}
 		user, err := currentUser(c, svc)
@@ -67,7 +68,7 @@ func RegisterAgentOpsRoutes(r gin.IRouter, svc agentOpsService, store *agentops.
 
 	r.POST("/ops/clients", func(c *gin.Context) {
 		if !isLoopbackRequest(c.Request) {
-			fail(c, http.StatusForbidden, app.BadAuthRequest("客户端登记只接受本机请求"))
+			failLocalGuard(c, "客户端登记只接受本机请求")
 			return
 		}
 		if _, err := currentUser(c, svc); err != nil {
@@ -99,7 +100,7 @@ func RegisterAgentOpsRoutes(r gin.IRouter, svc agentOpsService, store *agentops.
 
 	r.GET("/ops/clients", func(c *gin.Context) {
 		if !isLoopbackRequest(c.Request) {
-			fail(c, http.StatusForbidden, app.BadAuthRequest("客户端登记只接受本机请求"))
+			failLocalGuard(c, "客户端登记只接受本机请求")
 			return
 		}
 		if !requireOwner(c, svc) {
@@ -110,7 +111,7 @@ func RegisterAgentOpsRoutes(r gin.IRouter, svc agentOpsService, store *agentops.
 
 	r.GET("/ops/orders", func(c *gin.Context) {
 		if !isLoopbackRequest(c.Request) {
-			fail(c, http.StatusForbidden, app.BadAuthRequest("操作层只接受本机请求"))
+			failLocalGuard(c, "操作层只接受本机请求")
 			return
 		}
 		user, err := currentUser(c, svc)
@@ -133,7 +134,7 @@ func RegisterAgentOpsRoutes(r gin.IRouter, svc agentOpsService, store *agentops.
 
 	r.POST("/ops/orders/:proposalId/approve", func(c *gin.Context) {
 		if !isLoopbackRequest(c.Request) {
-			fail(c, http.StatusForbidden, app.BadAuthRequest("操作层只接受本机请求"))
+			failLocalGuard(c, "操作层只接受本机请求")
 			return
 		}
 		if strings.TrimSpace(c.GetHeader("X-Luckytv-Client")) != "" || isAssistantHostRequest(c, svc) {
@@ -176,7 +177,7 @@ func RegisterAgentOpsRoutes(r gin.IRouter, svc agentOpsService, store *agentops.
 
 	r.GET("/ops/external-writes", func(c *gin.Context) {
 		if !isLoopbackRequest(c.Request) {
-			fail(c, http.StatusForbidden, app.BadAuthRequest("操作层只接受本机请求"))
+			failLocalGuard(c, "操作层只接受本机请求")
 			return
 		}
 		user, err := currentUser(c, svc)
@@ -199,7 +200,7 @@ func RegisterAgentOpsRoutes(r gin.IRouter, svc agentOpsService, store *agentops.
 
 	r.POST("/ops/external-writes/:opId/undo", func(c *gin.Context) {
 		if !isLoopbackRequest(c.Request) {
-			fail(c, http.StatusForbidden, app.BadAuthRequest("操作层只接受本机请求"))
+			failLocalGuard(c, "操作层只接受本机请求")
 			return
 		}
 		user, err := currentUser(c, svc)
@@ -246,7 +247,7 @@ func RegisterAgentOpsRoutes(r gin.IRouter, svc agentOpsService, store *agentops.
 	r.POST("/ops/:op", func(c *gin.Context) {
 		// 本机入口：只接受 loopback 来源，避免被浏览器跨站或外部主机调用。
 		if !isLoopbackRequest(c.Request) {
-			fail(c, http.StatusForbidden, app.BadAuthRequest("操作层只接受本机请求"))
+			failLocalGuard(c, "操作层只接受本机请求")
 			return
 		}
 		user, err := currentUser(c, svc)
@@ -344,6 +345,10 @@ func resolveCaller(c *gin.Context, svc ownerCredentialDirs, clients *agentops.Cl
 	return agentops.Caller{}, "", errUnidentified
 }
 
+// trustedDesktopUI 判定请求是否来自受信任的桌面界面（可代表用户本人做本机写入）。
+// 身份必须由 DesktopTrust 的组合凭据给出：启动令牌证明「是这次桌面启动」，
+// UI 引导凭据证明「是窗口里的产品界面」。Origin 只能作为运输层约束，不构成身份；
+// 否则任何本机页面都能冒充桌面窗口，绕过凭据隔离。
 func trustedDesktopUI(c *gin.Context) bool {
 	if c == nil || c.Request == nil || !isLoopbackRequest(c.Request) {
 		return false
@@ -409,6 +414,20 @@ var (
 // loopbackHosts 是允许访问本机操作层的主机名；后续 Wails 正式 origin 也在这里登记。
 var loopbackHosts = map[string]bool{"127.0.0.1": true, "localhost": true, "::1": true}
 
+// desktopShellOrigins 是 Wails 桌面窗口自己的页面来源。
+// 只做完整字符串匹配，避免 wails.localhost.attacker.example、wails://attacker
+// 这类伪造写法被当成桌面壳。
+var desktopShellOrigins = map[string]bool{
+	"wails://wails":           true,
+	"http://wails.localhost":  true,
+	"https://wails.localhost": true,
+}
+
+func isDesktopShellOrigin(origin string) bool {
+	trimmed := strings.TrimRight(strings.ToLower(strings.TrimSpace(origin)), "/")
+	return desktopShellOrigins[trimmed]
+}
+
 func isLoopbackHost(host string) bool {
 	name, _, err := net.SplitHostPort(host)
 	if err != nil {
@@ -418,40 +437,84 @@ func isLoopbackHost(host string) bool {
 	return loopbackHosts[strings.ToLower(name)]
 }
 
-// isLoopbackRequest 精确校验来源：Host、Origin 与 RemoteAddr 都必须是本机。
-// 不用子串匹配，避免 localhost.attacker.example 或任意 loopback 端口被误当成同源。
-func isLoopbackRequest(r *http.Request) bool {
-	if !isLoopbackHost(r.Host) {
-		return false
-	}
-	remoteHost, _, err := net.SplitHostPort(r.RemoteAddr)
+func loopbackRemoteHost(remoteAddr string) string {
+	host, _, err := net.SplitHostPort(remoteAddr)
 	if err != nil {
-		remoteHost = r.RemoteAddr
+		return remoteAddr
 	}
-	if !isLoopbackHost(remoteHost) {
-		return false
+	return host
+}
+
+// loopbackDenialReason 返回「为什么不是本机可信来源」，空字符串表示放行。
+// 拆成返回值而不是布尔，是为了让 403 响应带上机器可读的拒绝原因：
+// 界面和日志只需看 reason/details 就能分清是来源不是本机、Origin 不在白名单，
+// 还是缺桌面令牌，不用再去猜。
+func loopbackDenialReason(r *http.Request) string {
+	if r == nil {
+		return "missing_request"
+	}
+	if !isLoopbackHost(r.Host) {
+		return "host_not_loopback"
+	}
+	if !isLoopbackHost(loopbackRemoteHost(r.RemoteAddr)) {
+		return "remote_not_loopback"
 	}
 	origin := strings.TrimSpace(r.Header.Get("Origin"))
-	if httptransport.DesktopAuthenticated(r) && (origin == "wails://wails" || origin == "http://wails.localhost" || origin == "https://wails.localhost") {
-		return true
-	}
 	if origin == "" {
-		return true
+		return ""
+	}
+	// Wails 窗口来源本身不等同于可信界面：还要能证明请求确实来自桌面壳
+	// （启动令牌已通过校验）。Origin 无法单独作为身份，否则任何本机页面都能冒充窗口。
+	if httptransport.DesktopAuthenticated(r) && isDesktopShellOrigin(origin) {
+		return ""
 	}
 	parsed, err := url.Parse(origin)
 	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") {
-		return false
+		return "origin_scheme"
 	}
 	// 同源必须 host 与端口都一致：仅“是 loopback”不够，任意 loopback 端口都不算同源。
 	if strings.EqualFold(parsed.Host, r.Host) {
-		return true
+		return ""
+	}
+	// 开发态前端经 Vite 代理访问后端：代理会把原始主机名写进 X-Forwarded-Host，
+	// 而 Host 已被改写成后端地址。只接受“转发主机也是本机”的情况，与 CORS 的同源判断一致。
+	if forwarded := firstForwardedHost(r); forwarded != "" && isLoopbackHost(forwarded) && strings.EqualFold(parsed.Host, forwarded) {
+		return ""
 	}
 	for _, allowed := range allowedOrigins() {
 		if strings.EqualFold(strings.TrimRight(allowed, "/"), strings.TrimRight(origin, "/")) {
-			return true
+			return ""
 		}
 	}
+	return "origin_not_allowed"
+}
+
+// isLoopbackRequest 精确校验来源：Host、Origin 与 RemoteAddr 都必须是本机。
+// 不用子串匹配，避免 localhost.attacker.example 或任意 loopback 端口被误当成同源。
+func isLoopbackRequest(r *http.Request) bool {
+	reason := loopbackDenialReason(r)
+	if reason == "" {
+		return true
+	}
+	localdiag.RecordRejectedRequest(r, reason)
 	return false
+}
+
+// failLocalGuard 拒绝「只接受本机来源」的入口时，附带可自查的请求特征。
+// details 只含来源/主机/是否带令牌这类非敏感信息，绝不包含令牌值或请求体。
+func failLocalGuard(c *gin.Context, message string) {
+	reason := loopbackDenialReason(c.Request)
+	if reason == "" {
+		reason = "desktop_trust_required"
+		localdiag.RecordRejectedRequest(c.Request, reason)
+	}
+	writeFailure(c, http.StatusForbidden, http.StatusForbidden, app.ReasonForbidden, message, gin.H{
+		"denyReason":      reason,
+		"origin":          c.GetHeader("Origin"),
+		"host":            c.Request.Host,
+		"forwardedHost":   firstForwardedHost(c.Request),
+		"hasDesktopToken": c.GetHeader(httptransport.LaunchTokenHeader) != "",
+	})
 }
 
 // allowedOrigins 允许显式配置的正式前端 Origin（例如 Wails 宿主页面）。
@@ -468,4 +531,16 @@ func allowedOrigins() []string {
 		}
 	}
 	return out
+}
+
+// firstForwardedHost 取代理写入的原始主机名（只取第一段）。
+func firstForwardedHost(r *http.Request) string {
+	raw := strings.TrimSpace(r.Header.Get("X-Forwarded-Host"))
+	if raw == "" {
+		return ""
+	}
+	if index := strings.Index(raw, ","); index >= 0 {
+		raw = raw[:index]
+	}
+	return strings.TrimSpace(raw)
 }

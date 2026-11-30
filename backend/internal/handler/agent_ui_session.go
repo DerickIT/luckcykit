@@ -14,6 +14,7 @@ import (
 
 	"luckytv/backend/internal/agentops"
 	"luckytv/backend/internal/app"
+	"luckytv/backend/internal/localdiag"
 )
 
 // 内置 UI 会话：短期限、限定 scope 的独立凭据，由后端签发给可信 UI。
@@ -101,7 +102,7 @@ func RegisterAgentUISessionRoutes(r gin.IRouter, svc agentUISessionService, ui *
 			return
 		}
 		if !isLoopbackRequest(c.Request) {
-			fail(c, http.StatusForbidden, app.BadAuthRequest("只接受本机同源请求"))
+			failLocalGuard(c, "只接受本机同源请求")
 			return
 		}
 		user, err := currentUser(c, svc)
@@ -114,7 +115,8 @@ func RegisterAgentUISessionRoutes(r gin.IRouter, svc agentUISessionService, ui *
 		// The UI bootstrap secret comes through the Wails binding, separately from entry credentials.
 		desktopShell := desktopTrust != nil && desktopTrust(c.Request)
 		if !ownerOK && !devBootstrap && !desktopShell {
-			fail(c, http.StatusForbidden, app.BadAuthRequest("签发内置 UI 会话需要 owner 凭据或显式本地引导"))
+			localdiag.RecordRejectedRequest(c.Request, "ui_session_not_trusted")
+			fail(c, http.StatusForbidden, app.BadAuthRequest("签发内置 UI 会话需要 owner 凭据、受信任的桌面界面或显式本地引导"))
 			return
 		}
 		session := ui.issue(user.ID)

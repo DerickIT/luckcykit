@@ -204,6 +204,39 @@ func TestDesktopAssetHandlerBlocksSandboxedOpaqueOriginAPIRequests(t *testing.T)
 	}
 }
 
+// 用户在窗口里直接导航（例如刷新、地址栏跳转）时浏览器发 Sec-Fetch-Site: none，
+// 这是产品自己的顶层请求，必须放行；跨站/同站的嵌入请求仍然拒绝。
+func TestDesktopAssetHandlerSecFetchSitePolicy(t *testing.T) {
+	app := newDesktopApp(t.TempDir())
+	if err := app.start(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	defer app.stop(context.Background())
+
+	for _, tc := range []struct {
+		secFetchSite string
+		want         int
+	}{
+		{secFetchSite: "same-origin", want: http.StatusOK},
+		{secFetchSite: "none", want: http.StatusOK},
+		{secFetchSite: "", want: http.StatusOK},
+		{secFetchSite: "cross-site", want: http.StatusForbidden},
+		{secFetchSite: "same-site", want: http.StatusForbidden},
+	} {
+		req := httptest.NewRequest(http.MethodGet, "http://wails.localhost/api/assistant/status", nil)
+		req.Host = "wails.localhost"
+		req.Header.Set("Origin", "http://wails.localhost")
+		if tc.secFetchSite != "" {
+			req.Header.Set("Sec-Fetch-Site", tc.secFetchSite)
+		}
+		res := httptest.NewRecorder()
+		desktopAssetHandler{app: app}.ServeHTTP(res, req)
+		if res.Code != tc.want {
+			t.Fatalf("sec-fetch-site=%q status = %d, want %d; body = %s", tc.secFetchSite, res.Code, tc.want, res.Body.String())
+		}
+	}
+}
+
 func TestIdleAPIRequestDoesNotBlockDuringSlowBoot(t *testing.T) {
 	app := newDesktopApp(t.TempDir())
 	defer app.shutdown(context.Background())

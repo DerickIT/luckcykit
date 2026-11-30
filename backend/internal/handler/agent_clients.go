@@ -126,7 +126,7 @@ func requireDesktopUITrust(c *gin.Context, svc ownerCredentialDirs, desktopTrust
 		return false
 	}
 	if !isLoopbackRequest(c.Request) {
-		fail(c, http.StatusForbidden, app.BadAuthRequest("只接受本机同源请求"))
+		failLocalGuard(c, "只接受本机同源请求")
 		return false
 	}
 	ownerOK := agentops.OwnerTokenMatches(svc.DataDir(), strings.TrimSpace(c.GetHeader("X-Luckytv-Owner")))

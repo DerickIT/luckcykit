@@ -105,6 +105,27 @@ func (h *desktopHarness) desktopUI(method, path, body string) *httptest.Response
 		origin: "wails://wails", launchToken: h.rt.LaunchToken(), uiBootstrap: h.rt.UIBootstrapToken()})
 }
 
+// 打包桌面真实链路：窗口只发普通请求，启动令牌与 UI 引导凭据由桌面壳注入。
+// 这条路径必须能签发界面会话并使用助手/操作层，否则窗口里就是「助手暂时用不了、画布保存失败」。
+func TestDesktopShellInjectedCredentialsUnlockAssistantAndOps(t *testing.T) {
+	t.Setenv("LUCKYTV_UI_BOOTSTRAP", "")
+	h := newDesktopHarness(t)
+	for _, origin := range []string{"wails://wails", "http://wails.localhost", "https://wails.localhost"} {
+		for _, path := range []string{"/assistant/status", "/agent-clients", "/ops/external-writes?canvasId=missing"} {
+			w := h.call(requestOptions{method: "GET", path: path, origin: origin,
+				launchToken: h.rt.LaunchToken(), uiBootstrap: h.rt.UIBootstrapToken()})
+			if w.Code != http.StatusOK {
+				t.Fatalf("%s %s: %d %s", origin, path, w.Code, w.Body.String())
+			}
+		}
+		w := h.call(requestOptions{method: "POST", path: "/assistant/ui-session", body: "{}", origin: origin,
+			launchToken: h.rt.LaunchToken(), uiBootstrap: h.rt.UIBootstrapToken()})
+		if w.Code != http.StatusOK {
+			t.Fatalf("%s ui-session: %d %s", origin, w.Code, w.Body.String())
+		}
+	}
+}
+
 func decodeEnvelope(t *testing.T, recorder *httptest.ResponseRecorder) (map[string]any, string) {
 	t.Helper()
 	var envelope struct {

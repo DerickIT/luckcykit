@@ -2,7 +2,8 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)][string]$Destination,
-    [string]$ArchivePath = $env:LUCKYTV_WINDOWS_MEDIA_ARCHIVE
+    [string]$ArchivePath = $env:LUCKYTV_WINDOWS_MEDIA_ARCHIVE,
+    [string]$RuntimeSourceDir = $env:LUCKYTV_WINDOWS_MEDIA_RUNTIME_DIR
 )
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
@@ -13,21 +14,38 @@ if (Test-Path -LiteralPath $Destination) { throw "Refusing to overwrite media ru
 $scratch = Join-Path ([IO.Path]::GetTempPath()) ("luckytv-media-" + [guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Path $scratch | Out-Null
 try {
-    if (-not $ArchivePath) {
-        $ArchivePath = Join-Path $scratch "upstream.zip"
-        Invoke-WebRequest -Uri $lock.archiveURL -OutFile $ArchivePath -UseBasicParsing
-    }
-    if ((Get-FileHash -LiteralPath $ArchivePath -Algorithm SHA256).Hash.ToLowerInvariant() -ne $lock.archiveSHA256) { throw "FFmpeg archive checksum mismatch" }
-    Expand-Archive -LiteralPath $ArchivePath -DestinationPath (Join-Path $scratch "unpacked")
-    $upstream = Join-Path (Join-Path $scratch "unpacked") $lock.archiveRoot
     $stage = Join-Path $scratch "media-runtime"
     New-Item -ItemType Directory -Path $stage | Out-Null
-    Copy-Item -LiteralPath (Join-Path $upstream "bin\ffmpeg.exe") -Destination $stage
-    Copy-Item -LiteralPath (Join-Path $upstream "bin\ffprobe.exe") -Destination $stage
-    Copy-Item -LiteralPath (Join-Path $upstream "LICENSE.txt") -Destination $stage
+
+    if ($RuntimeSourceDir) {
+        # Release builds may reuse a previously verified runtime. This keeps
+        # local Windows builds offline and avoids downloading the same 300 MB
+        # archive repeatedly. The normal hash/version checks below still run.
+        $source = (Resolve-Path -LiteralPath $RuntimeSourceDir -ErrorAction Stop).Path
+        foreach ($required in @("ffmpeg.exe", "ffprobe.exe", "LICENSE.txt", "README.txt", "manifest.json")) {
+            if (-not (Test-Path -LiteralPath (Join-Path $source $required) -PathType Leaf)) {
+                throw "FFmpeg runtime cache is missing ${required}: $source"
+            }
+        }
+        Copy-Item -Path (Join-Path $source "*") -Destination $stage -Recurse -Force
+    } else {
+        if (-not $ArchivePath) {
+            $ArchivePath = Join-Path $scratch "upstream.zip"
+            Invoke-WebRequest -Uri $lock.archiveURL -OutFile $ArchivePath -UseBasicParsing
+        }
+        if ((Get-FileHash -LiteralPath $ArchivePath -Algorithm SHA256).Hash.ToLowerInvariant() -ne $lock.archiveSHA256) { throw "FFmpeg archive checksum mismatch" }
+        Expand-Archive -LiteralPath $ArchivePath -DestinationPath (Join-Path $scratch "unpacked")
+        $upstream = Join-Path (Join-Path $scratch "unpacked") $lock.archiveRoot
+        Copy-Item -LiteralPath (Join-Path $upstream "bin\ffmpeg.exe") -Destination $stage
+        Copy-Item -LiteralPath (Join-Path $upstream "bin\ffprobe.exe") -Destination $stage
+        Copy-Item -LiteralPath (Join-Path $upstream "LICENSE.txt") -Destination $stage
+    }
+
     # Released updaters require these names; retain the original license too.
-    Copy-Item -LiteralPath (Join-Path $upstream "LICENSE.txt") -Destination (Join-Path $stage "LICENSE")
-    Copy-Item -LiteralPath (Join-Path $PSScriptRoot "..\licenses\ffmpeg-windows-README.txt") -Destination (Join-Path $stage "README.txt")
+    if (Test-Path -LiteralPath (Join-Path $stage "LICENSE.txt")) {
+        Copy-Item -LiteralPath (Join-Path $stage "LICENSE.txt") -Destination (Join-Path $stage "LICENSE") -Force
+    }
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot "..\licenses\ffmpeg-windows-README.txt") -Destination (Join-Path $stage "README.txt") -Force
     Copy-Item -LiteralPath $lockPath -Destination (Join-Path $stage "manifest.json")
     $null = & (Join-Path $PSScriptRoot "assert-media-runtime-windows.ps1") -Runtime $stage
     $binary = Join-Path $stage "ffmpeg.exe"

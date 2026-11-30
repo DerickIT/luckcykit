@@ -472,7 +472,11 @@ func writeUntrustedDesktopOrigin(w http.ResponseWriter) {
 
 func isTrustedDesktopAssetAPIRequest(r *http.Request) bool {
 	secFetch := strings.ToLower(strings.TrimSpace(r.Header.Get("Sec-Fetch-Site")))
-	if secFetch != "" && secFetch != "same-origin" {
+	// same-origin：页面内 fetch；none：用户在窗口里直接导航/点击触发的顶层请求。
+	// 其余取值（cross-site / same-site）说明请求来自别的站点，继续拒绝。
+	switch secFetch {
+	case "", "same-origin", "none":
+	default:
 		return false
 	}
 	origin := strings.TrimSpace(r.Header.Get("Origin"))
@@ -487,5 +491,12 @@ func shouldInjectUIBootstrapToken(r *http.Request) bool {
 	if origin != "" && bootstrap.IsAllowedDesktopOrigin(origin) {
 		return true
 	}
-	return strings.EqualFold(strings.TrimSpace(r.Header.Get("Sec-Fetch-Site")), "same-origin")
+	// 窗口自身的顶层导航（Sec-Fetch-Site: none）与同源 fetch 一样由产品页面发起，
+	// 引导密钥要一并注入，否则刷新窗口后助手会话无法重新建立。
+	switch strings.ToLower(strings.TrimSpace(r.Header.Get("Sec-Fetch-Site"))) {
+	case "same-origin", "none":
+		return true
+	default:
+		return false
+	}
 }

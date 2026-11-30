@@ -491,8 +491,7 @@ try {
     $wailsArgs = @(
         "run",
         $wailsModule,
-        "build",
-        "--targets", "windows/amd64"
+        "build"
     )
     $previousWakeExp = $env:WAILS_EXP_USE_WAKE
     $env:WAILS_EXP_USE_WAKE = "1"
@@ -545,7 +544,13 @@ foreach ($relative in @(
 Copy-BundledPluginDirectories -DestinationRoot (Join-Path $binDir "agent-host\bundled-plugins")
 
 # Keep media inside the sidecar tree accepted by already released updaters.
-& (Join-Path $repoRoot "scripts\package-media-runtime-windows.ps1") -Destination (Join-Path $binDir "agent-host\media-runtime")
+$mediaRuntimeArgs = @{
+    Destination = (Join-Path $binDir "agent-host\media-runtime")
+}
+if ($env:LUCKYTV_WINDOWS_MEDIA_RUNTIME_DIR) {
+    $mediaRuntimeArgs.RuntimeSourceDir = $env:LUCKYTV_WINDOWS_MEDIA_RUNTIME_DIR
+}
+& (Join-Path $repoRoot "scripts\package-media-runtime-windows.ps1") @mediaRuntimeArgs
 & (Join-Path $repoRoot "scripts\test-media-runtime-windows.ps1") -Runtime (Join-Path $binDir "agent-host\media-runtime")
 Invoke-NativeExecutable -FilePath "bun" -ArgumentList @((Join-Path $repoRoot "scripts\distribution-notices.mjs"), "windows-amd64", (Join-Path $binDir "agent-host\licenses"), $versionValue) -FailureMessage "License packaging failed" | Out-Null
 

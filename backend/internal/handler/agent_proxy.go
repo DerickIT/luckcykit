@@ -29,9 +29,6 @@ import (
 // agentProxyMaxBody 限制转发体积；解析失败或超限都按真实失败返回。
 const agentProxyMaxBody = 64 << 10
 
-// hostStartGrace 是宿主从拉起到健康的宽限期：这段时间里状态是「正在启动」而不是「不可达」。
-const hostStartGrace = 20 * time.Second
-
 // agentHostClient 不跟随重定向：避免宿主凭据被转发到其他地址。
 func agentHostClient(timeout time.Duration) *http.Client {
 	return &http.Client{Timeout: timeout, CheckRedirect: func(*http.Request, []*http.Request) error {
@@ -74,7 +71,7 @@ func RegisterAgentProxyRoutes(r gin.IRouter, svc *app.Service, clients *agentops
 	guard := func(c *gin.Context, requireWrite bool) bool {
 		// 与 /agent-ops 完全相同的来源校验：Host/RemoteAddr/Origin 都必须是本机且同源。
 		if !isLoopbackRequest(c.Request) {
-			c.JSON(http.StatusForbidden, gin.H{"code": http.StatusForbidden, "reason": "forbidden", "msg": "内置助手入口只接受本机同源请求"})
+			failLocalGuard(c, "内置助手入口只接受本机同源请求")
 			return false
 		}
 		user, err := currentUser(c, svc)
@@ -105,64 +102,11 @@ func RegisterAgentProxyRoutes(r gin.IRouter, svc *app.Service, clients *agentops
 	hostOpsURL := func(c *gin.Context) string { return "http://" + c.Request.Host + "/api" }
 	launchToken := func(c *gin.Context) string { return strings.TrimSpace(c.GetHeader(httptransport.LaunchTokenHeader)) }
 
-	unavailable := func(c *gin.Context, reason string) {
-		ok(c, gin.H{"available": false, "reason": reason})
-	}
-
-	status := func(c *gin.Context) {
-		if host == nil {
-			unavailable(c, "host_unreachable")
-			return
-		}
-		provider, reason := host.ResolveProvider()
-		if reason != "" {
-			unavailable(c, reason)
-			return
-		}
-		modelInfo := gin.H{"id": provider.Model, "channelId": provider.ChannelID, "channelName": provider.ChannelName}
-		health := host.Probe(c.Request.Context())
-		state := host.State()
-		if health.OK {
-			if state.Fingerprint != "" && state.Fingerprint != provider.Fingerprint() {
-				if health.Busy {
-					ok(c, gin.H{"available": false, "reason": "host_busy", "model": gin.H{"id": health.Model}})
-					return
-				}
-				if err := host.Restart(provider, hostOpsURL(c), launchToken(c)); err != nil {
-					unavailable(c, "host_start_failed")
-					return
-				}
-				ok(c, gin.H{"available": false, "reason": "host_starting", "model": modelInfo})
-				return
-			}
-			ok(c, gin.H{"available": true, "model": modelInfo})
-			return
-		}
-		if state.Running {
-			// 探测超时或失败不是空闲证据，不能授权杀掉仍在跑的子进程。
-			// 用户显式 POST /assistant/host/restart 才是重试。
-			if time.Since(state.LaunchedAt) < hostStartGrace {
-				ok(c, gin.H{"available": false, "reason": "host_starting", "model": modelInfo})
-				return
-			}
-			ok(c, gin.H{"available": false, "reason": "host_unreachable", "model": modelInfo})
-			return
-		}
-		launched, err := host.Ensure(provider, hostOpsURL(c), launchToken(c), true)
-		if err != nil {
-			ok(c, gin.H{"available": false, "reason": "host_start_failed", "model": modelInfo})
-			return
-		}
-		if launched || (state.Running && time.Since(state.LaunchedAt) < hostStartGrace) {
-			ok(c, gin.H{"available": false, "reason": "host_starting", "model": modelInfo})
-			return
-		}
-		ok(c, gin.H{"available": false, "reason": "host_unreachable", "model": modelInfo})
-	}
+	status := assistantStatusHandler(host, hostOpsURL, launchToken)
 	guardedStatus := func(c *gin.Context) {
 		// 状态查询不含任何凭据，只做本机同源校验：面板需要它在未签发会话时也能显示"未就绪"。
 		if !isLoopbackRequest(c.Request) {
-			c.JSON(http.StatusForbidden, gin.H{"code": http.StatusForbidden, "reason": "forbidden"})
+			failLocalGuard(c, "内置助手状态只接受本机同源请求")
 			return
 		}
 		status(c)
