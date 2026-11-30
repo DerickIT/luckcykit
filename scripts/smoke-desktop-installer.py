@@ -145,8 +145,16 @@ def probe_cache(helper, profile, operation, env, root, cleanup):
 
 
 def build_cache_probe(helper):
-    subprocess.run(['go', 'build', '-ldflags=-H=windowsgui', '-o', str(helper), str(Path(__file__).with_name('webview-cache-probe_windows.go').resolve())],
-                   cwd=Path(__file__).resolve().parent.parent / 'backend', check=True, timeout=180)
+    # The probe lives outside the Go module. Building it as a bare file list makes
+    # `go` resolve the module for a package that is not part of any module, which
+    # parked it on "no required module provides package". Stage it as a real
+    # package inside backend/ so the module requirements always apply.
+    backend = Path(__file__).resolve().parent.parent / 'backend'
+    with tempfile.TemporaryDirectory(prefix='webview-cache-probe-', dir=backend) as build_dir:
+        staged = Path(build_dir) / 'main.go'
+        shutil.copyfile(Path(__file__).with_name('webview-cache-probe_windows.go'), staged)
+        subprocess.run(['go', 'build', '-ldflags=-H=windowsgui', '-o', str(helper), '.'],
+                       cwd=build_dir, check=True, timeout=180)
 
 
 def probe_self_test():
