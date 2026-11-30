@@ -272,6 +272,12 @@ jobs:
         run: |
           node -e 'const fs=require("fs"),p=require("path"); const bin=p.dirname(process.execPath); fs.appendFileSync(process.env.GITHUB_ENV, `LUCKYTV_NODE_RUNTIME=${process.platform==="win32"?bin:p.dirname(bin)}\n`);'
 
+      - name: Build web frontend
+        run: |
+          cd web
+          bun install --frozen-lockfile
+          bun run build
+
       - name: Verify agent host packaging contract
         if: runner.os == 'Linux'
         shell: bash
