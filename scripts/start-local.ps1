@@ -63,12 +63,14 @@ function ConvertTo-PowerShellLiteral([string]$Value) {
 $backendDirLiteral = ConvertTo-PowerShellLiteral $backendDir
 $webDirLiteral = ConvertTo-PowerShellLiteral $webDir
 $dataDirLiteral = ConvertTo-PowerShellLiteral $dataDir
+$allowedOriginsLiteral = ConvertTo-PowerShellLiteral "http://127.0.0.1:3000,http://localhost:3000"
 
 $backendCommand = @"
 `$ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $backendDirLiteral
 `$env:CANVAS_BACKEND_ADDR = '127.0.0.1:8080'
 `$env:CANVAS_BACKEND_DATA_DIR = $dataDirLiteral
+`$env:LUCKYTV_ALLOWED_ORIGINS = $allowedOriginsLiteral
 `$env:GOCACHE = $(ConvertTo-PowerShellLiteral $goBuildCache)
 `$env:GOMODCACHE = $(ConvertTo-PowerShellLiteral $goModuleCache)
 Write-Host 'LuckyTV后端：http://127.0.0.1:8080' -ForegroundColor Cyan

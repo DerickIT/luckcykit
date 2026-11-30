@@ -1,5 +1,4 @@
-import { cpSync, mkdtempSync, mkdirSync, rmSync, existsSync, chmodSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { cpSync, mkdtempSync, mkdirSync, renameSync, rmSync, existsSync, chmodSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
@@ -77,13 +76,20 @@ export function bundleNpmRuntime({ runtime, node, target, stage }) {
   return destNpmCli;
 }
 
-export function packageAgentHost({ runtime, target, destination, source = path.join(root, 'agent-host') }) {
+export function packageAgentHost({ runtime, target, destination, source = path.join(root, 'agent-host'), replace = false }) {
   const node = verifyRuntime(runtime, target);
   if (!destination) throw new Error('agent-host destination is required');
+  const destinationPath = path.resolve(destination);
+  if (existsSync(destinationPath) && !replace) {
+    throw new Error(`Refusing to overwrite existing agent-host: ${destinationPath}; pass --replace for a release build`);
+  }
   for (const name of sourceFiles) {
     if (!existsSync(path.join(source, name))) throw new Error(`Missing agent-host source: ${name}`);
   }
-  const stage = mkdtempSync(path.join(tmpdir(), 'luckytv agent host '));
+  mkdirSync(path.dirname(destinationPath), { recursive: true });
+  // Stage on the destination volume so dependency installation and validation
+  // never write into the release sidecar. Swap only after every check passes.
+  const stage = mkdtempSync(path.join(path.dirname(destinationPath), `.${path.basename(destinationPath)}-`));
   try {
     for (const name of sourceFiles) cpSync(path.join(source, name), path.join(stage, name));
     // Install from the committed lock into a clean tree, never from developer node_modules.
@@ -103,9 +109,22 @@ export function packageAgentHost({ runtime, target, destination, source = path.j
       imports.map(name => `await import(${JSON.stringify(name)});`).join('\n')], stage);
     run(bundledNode, ['--check', 'server.mjs'], stage);
     run(bundledNode, ['--check', 'plugin-host.mjs'], stage);
-    if (existsSync(destination)) throw new Error(`Refusing to overwrite existing agent-host: ${destination}`);
-    cpSync(stage, destination, { recursive: true, dereference: true });
-    console.log(`Packaged agent-host with Node ${NODE_VERSION} for ${target}: ${destination}`);
+    const previous = `${stage}.previous`;
+    let movedExisting = false;
+    try {
+      if (existsSync(destinationPath)) {
+        renameSync(destinationPath, previous);
+        movedExisting = true;
+      }
+      renameSync(stage, destinationPath);
+    } catch (error) {
+      if (movedExisting && existsSync(previous) && !existsSync(destinationPath)) {
+        renameSync(previous, destinationPath);
+      }
+      throw error;
+    }
+    if (movedExisting) rmSync(previous, { recursive: true, force: true });
+    console.log(`Packaged agent-host with Node ${NODE_VERSION} for ${target}: ${destinationPath}`);
   } finally {
     rmSync(stage, { recursive: true, force: true });
   }
@@ -114,9 +133,10 @@ export function packageAgentHost({ runtime, target, destination, source = path.j
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     if (!process.versions.bun) throw new Error('Run this packaging helper with Bun');
-    const [target, destination] = process.argv.slice(2);
+    const args = process.argv.slice(2).filter((arg) => arg !== '--replace');
+    const [target, destination] = args;
     if (destination === '--verify-runtime') verifyRuntime(process.env.LUCKYTV_NODE_RUNTIME, target);
-    else packageAgentHost({ runtime: process.env.LUCKYTV_NODE_RUNTIME, target, destination });
+    else packageAgentHost({ runtime: process.env.LUCKYTV_NODE_RUNTIME, target, destination, replace: process.argv.includes('--replace') });
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;

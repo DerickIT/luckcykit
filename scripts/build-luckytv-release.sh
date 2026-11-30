@@ -179,7 +179,7 @@ if [[ "$AGENT_TARGET" == linux/amd64 ]]; then
   mv "$DESKTOP_DIR/build/bin/LuckyTV" "$LINUX_BUNDLE/LuckyTV"
   cp "$ROOT_DIR/plugin-packages/"*.luckytv-plugin "$LINUX_BUNDLE/plugin-packages/"
   cp "$ROOT_DIR/docs/linux-install.md" "$LINUX_BUNDLE/README.md"
-  bun "$ROOT_DIR/scripts/package-agent-host.mjs" "$AGENT_TARGET" "$LINUX_BUNDLE/agent-host"
+  bun "$ROOT_DIR/scripts/package-agent-host.mjs" "$AGENT_TARGET" "$LINUX_BUNDLE/agent-host" --replace
   copy_bundled_plugin_dirs "$LINUX_BUNDLE/agent-host/bundled-plugins"
   bun "$ROOT_DIR/scripts/distribution-notices.mjs" "${AGENT_TARGET/\//-}" "$LINUX_BUNDLE/agent-host/licenses" "$VERSION_VALUE"
   (
@@ -199,7 +199,7 @@ mkdir -p "$PLUGIN_RESOURCE_DIR"
 cp "$ROOT_DIR/plugin-packages/"*.luckytv-plugin "$PLUGIN_RESOURCE_DIR/"
 
 bun "$ROOT_DIR/scripts/package-agent-host.mjs" "$AGENT_TARGET" \
-  "$APP_BUNDLE/Contents/Resources/agent-host"
+  "$APP_BUNDLE/Contents/Resources/agent-host" --replace
 copy_bundled_plugin_dirs "$APP_BUNDLE/Contents/Resources/agent-host/bundled-plugins"
 cp -R "$MEDIA_RUNTIME_STAGE/media-runtime" "$APP_BUNDLE/Contents/Resources/agent-host/media-runtime"
 bun "$ROOT_DIR/scripts/distribution-notices.mjs" "${AGENT_TARGET/\//-}" \

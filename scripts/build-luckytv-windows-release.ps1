@@ -528,7 +528,20 @@ if ($copied.Count -eq 0) {
     throw "Failed to copy official plugin packages next to $exePath"
 }
 
-Invoke-NativeExecutable -FilePath "bun" -ArgumentList @((Join-Path $repoRoot "scripts\package-agent-host.mjs"), "windows/amd64", (Join-Path $binDir "agent-host")) -FailureMessage "Agent host packaging failed" | Out-Null
+$agentHostDir = Join-Path $binDir "agent-host"
+Invoke-NativeExecutable -FilePath "bun" -ArgumentList @((Join-Path $repoRoot "scripts\package-agent-host.mjs"), "windows/amd64", $agentHostDir, "--replace") -FailureMessage "Agent host packaging failed" | Out-Null
+foreach ($relative in @(
+    "server.mjs",
+    "runtime\node.exe",
+    "runtime\npm.cmd",
+    "runtime\node_modules\npm\bin\npm-cli.js",
+    "node_modules\@earendil-works\pi-coding-agent\package.json"
+)) {
+    $required = Join-Path $agentHostDir $relative
+    if (-not (Test-Path -LiteralPath $required -PathType Leaf)) {
+        throw "Agent host package is incomplete: $required"
+    }
+}
 Copy-BundledPluginDirectories -DestinationRoot (Join-Path $binDir "agent-host\bundled-plugins")
 
 # Keep media inside the sidecar tree accepted by already released updaters.

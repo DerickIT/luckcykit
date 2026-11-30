@@ -41,6 +41,7 @@ mkdir -p .local/project-workbench-debug .local/cache/go-build .local/cache/go-mo
 cd backend
 CANVAS_BACKEND_ADDR=127.0.0.1:8080 \
 CANVAS_BACKEND_DATA_DIR=../.local/project-workbench-debug \
+LUCKYTV_ALLOWED_ORIGINS=http://127.0.0.1:3000,http://localhost:3000 \
 GOCACHE=../.local/cache/go-build \
 GOMODCACHE=../.local/cache/go-mod \
 go run ./cmd/server
@@ -130,9 +131,13 @@ curl -s -X POST http://127.0.0.1:8082/inference \
 
 桌面发行包自带内置助手及 Node 26.13.1，无需用户安装 Node。macOS 的运行时位于 `LuckyTV.app/Contents/Resources/agent-host/runtime/bin/node`，Windows 位于 `LuckyTV.exe` 同级的 `agent-host/runtime/node.exe`。桌面后端直接启动随包 Node 与 `server.mjs`；更新系统 Node 不会替换发行包内置的运行时。
 
+源码形态（`go run ./cmd/server`、`scripts/dev-windows.ps1`、`backend/dev-desktop.cmd`）没有随包布局。后端会从当前工作目录向上查找带 `backend/go.mod` 的仓库根和 `agent-host/server.mjs`，用 PATH 上的 `node`（其次 `bun`）启动；本机 `agent_config.json` 或随包布局仍优先。找不到运行时或仓库目录时，界面显示“创作助手还没准备好”，可在设置 → 创作助手查看状态并点重试。
+
+内置宿主的启动记录和自身输出写在数据目录的 `logs/agent-host.log`（超过 4 MB 轮转为 `agent-host.log.1`）。桌面形态没有控制台，排查助手为什么不可用时先看这份本地日志；日志不记录 API Key、Cookie 或会话正文。
+
 构建发行包前必须设置 `LUCKYTV_NODE_RUNTIME`：macOS 指向包含 `bin/node` 的官方 Node 目录，Windows 指向包含 `node.exe` 的官方 Node 目录。运行时版本、平台或架构不匹配都会终止构建；macOS 还会拒绝依赖 Homebrew 等非系统动态库的 Node。GitHub Actions 为每个平台准备固定版本运行时。
 
-打包脚本在临时目录使用 Bun 和 `agent-host/bun.lock` 安装冻结的 production 依赖，再以随包 Node 验证 SDK 导入。它不会复制开发目录中的 `node_modules`，也不会在缺少运行时时回退到系统 Node。两个发行入口分别为 `scripts/build-luckytv-release.sh` 和 `scripts/build-luckytv-windows-release.ps1`。
+打包脚本使用 Bun 和 `agent-host/bun.lock` 安装冻结的 production 依赖，再以随包 Node 验证 SDK 导入。它不会复制开发目录中的 `node_modules`，也不会在缺少运行时时回退到系统 Node。重复执行发行构建时，脚本会在全部校验通过后替换旧的 `agent-host`，避免沿用上一次构建的助手文件。两个发行入口分别为 `scripts/build-luckytv-release.sh` 和 `scripts/build-luckytv-windows-release.ps1`。
 
 ## Docker 开发
 

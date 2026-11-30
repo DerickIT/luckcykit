@@ -6,6 +6,12 @@ All notable public changes to LuckyTV are documented in this file.
 
 - 插件模型目录：声明式协议可以声明 `models` / `modelsResponse`，在「读取模型」时直接列出服务当前可用模型；Ollama 本机服务不再需要手填模型 ID，无鉴权协议读取目录也不再要求 API Key。
 
+## v2.2.7
+
+- 桌面发布构建修复：Windows 与 macOS/Linux 发行包会在完整校验通过后替换旧的 `agent-host`，确保内置创作助手、随包 Node 运行时和 pi SDK 依赖来自本次构建，不再沿用上一次的助手文件；Windows 构建同时检查随包 Node、npm 与 pi SDK 的关键文件。
+- 发布验收修复：补齐 Windows 安装器 WebView2 验收探针所需的构建依赖，避免桌面构建完成后停在原生安装器生命周期检查。
+- 开发态助手连通性修复：本地前端经 Vite 代理访问后端时，开发启动脚本会显式放行本机前端 Origin，修复操作层与画布提交被同源校验拦截而返回 403 的问题。
+
 ## v2.2.6
 
 - 构建与发布工具链升级：统一 Bun 1.4.4、随包 Node.js 26.13.1、Go 1.27.4+ 与 Wails v3.1.0 发布合同；Windows 发布前置检查会拒绝不满足 Go 最低版本的工具链。

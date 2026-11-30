@@ -91,7 +91,10 @@ test('bundled runtime, locked dependencies, and paths with spaces', () => {
     writeFileSync(path.join(runtimeCopy, npmCliRelative), 'console.log("9.9.9-bundled");\n');
     expect(() => verifyRuntime(runtimeCopy, target === 'darwin/arm64' ? 'darwin/amd64' : 'darwin/arm64')).toThrow();
     const destination = path.join(scratch, 'release with spaces', 'agent-host');
-    packageAgentHost({ runtime: runtimeCopy, target, destination });
+    mkdirSync(destination, { recursive: true });
+    writeFileSync(path.join(destination, 'stale-release-marker'), 'old');
+    expect(() => packageAgentHost({ runtime: runtimeCopy, target, destination })).toThrow('Refusing to overwrite');
+    packageAgentHost({ runtime: runtimeCopy, target, destination, replace: true });
     const bundled = path.join(destination, 'runtime', relative);
     const bundledNpmCli = path.join(destination, 'runtime', npmCliRelative);
     expect(existsSync(bundled)).toBe(true);
@@ -105,6 +108,7 @@ test('bundled runtime, locked dependencies, and paths with spaces', () => {
     expect(existsSync(path.join(destination, 'canvas-write-view.mjs'))).toBe(true);
     expect(existsSync(path.join(destination, 'node_modules/@earendil-works/pi-coding-agent/package.json'))).toBe(true);
     expect(existsSync(path.join(destination, 'run-agent-host.sh'))).toBe(false);
+    expect(existsSync(path.join(destination, 'stale-release-marker'))).toBe(false);
     const result = spawnSync(bundled, ['-p', 'process.versions.node'], { encoding: 'utf8', env: { ...process.env, PATH: '' } });
     expect(result.status).toBe(0);
     expect(result.stdout.trim()).toBe(NODE_VERSION);

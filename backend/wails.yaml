@@ -4,7 +4,7 @@ project:
   name: LuckyTV
   product_name: LuckyTV
   identifier: com.luckytv.desktop
-  version: 2.2.6
+  version: 2.2.7
   package: ./cmd/desktop
   binary_name: LuckyTV
   icon: cmd/desktop/build/appicon.png

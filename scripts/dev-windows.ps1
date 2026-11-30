@@ -176,6 +176,14 @@ if ($blocked.Count -gt 0) {
 $launchToken = $null
 if ($Desktop) { $launchToken = New-HexToken }
 
+# Vite 开发服务器把 /api 代理到后端时会改写 Host（changeOrigin），但浏览器发出的
+# Origin 仍是 127.0.0.1:<WebPort>。操作层要求 Origin 与 Host 严格同源，所以在开发态
+# 显式把本机前端 origin 加入 allowlist；正式包仍靠 wails.localhost + 桌面令牌。
+$env:LUCKYTV_ALLOWED_ORIGINS = (@(
+    "http://127.0.0.1:$WebPort",
+    "http://localhost:$WebPort"
+) -join ",")
+
 try {
     if (-not $NoBackend) {
         Write-Step "启动后端 (127.0.0.1:$BackendPort)"
