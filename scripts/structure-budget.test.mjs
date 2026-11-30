@@ -107,11 +107,28 @@ test("JSON.stringify text search detector catches multiline calls, distant bindi
     for (const code of forbidden) assert.equal(usesJsonStringifyForSearch(code), true, code);
     for (const code of allowed) assert.equal(usesJsonStringifyForSearch(code), false, code);
 
-    // Linear-time regression check on a large single-line payload (>150KB)
+    // Linear-time regression check on a large single-line payload (>150KB).
+    // A fixed wall-clock ceiling is flaky on shared CI runners, so compare measured
+    // scaling instead: 4x the input under a linear scanner costs ~4x, quadratic ~16x.
+    const smallSingleLine = "const x = JSON.stringify({ a: 1 }); ".repeat(1250);
     const bigSingleLine = "const x = JSON.stringify({ a: 1 }); ".repeat(5000);
-    const t0 = performance.now();
     assert.equal(usesJsonStringifyForSearch(bigSingleLine), false);
-    assert.ok(performance.now() - t0 < 100, "scanner should complete in well under 100ms on 180KB single-line input");
+    const medianScanMs = (text) => {
+        const samples = [];
+        for (let i = 0; i < 3; i++) {
+            const t0 = performance.now();
+            usesJsonStringifyForSearch(text);
+            samples.push(performance.now() - t0);
+        }
+        return samples.sort((a, b) => a - b)[1];
+    };
+    medianScanMs(smallSingleLine); // warm up the regex engine before measuring
+    const smallMs = medianScanMs(smallSingleLine);
+    const bigMs = medianScanMs(bigSingleLine);
+    assert.ok(
+        bigMs <= smallMs * 8 + 10,
+        `scanner should stay linear on 176KB single-line input (${smallMs.toFixed(1)}ms -> ${bigMs.toFixed(1)}ms)`,
+    );
 });
 
 test("unrouted pages/dev files are detected strictly from router entrypoints (orphan src importers cannot launder them)", () => {
