@@ -193,11 +193,12 @@ jobs:
       - name: Install native media test dependencies
         run: |
           bash ../scripts/configure-ubuntu-apt.sh
-          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null || ! fc-list ':lang=zh-cn' | grep -q .; then
-            sudo apt-get update
-            sudo apt-get install -y --no-install-recommends ffmpeg fontconfig fonts-noto-cjk
-            fc-cache -f
-          fi
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            ffmpeg fontconfig fonts-noto-cjk \
+            build-essential pkg-config libgtk-4-dev libwebkitgtk-6.0-dev \
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
+          fc-cache -f
           fc-match ':lang=zh-cn'
           ffmpeg -version
           ffprobe -version
