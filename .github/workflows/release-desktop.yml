@@ -113,7 +113,7 @@ jobs:
               exit 1
             fi
             jobs_meta="$(gh api "repos/$CANONICAL_RELEASE_REPOSITORY/actions/runs/$REUSE_BUILD_RUN_ID/jobs?per_page=100")"
-            for required_job in "Validate and open draft" "Build darwin-arm64" "Build darwin-amd64" "Build windows-amd64" "Build linux-amd64"; do
+            for required_job in "Validate and open draft" "Build windows-amd64"; do
               job_conclusion="$(jq -r --arg name "$required_job" '[.jobs[] | select(.name == $name)][0].conclusion // ""' <<< "$jobs_meta")"
               if [[ "$job_conclusion" != "success" ]]; then
                 echo "Reused build run $REUSE_BUILD_RUN_ID job '$required_job' did not succeed (conclusion: '$job_conclusion')."
@@ -233,18 +233,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-latest
-            platform: darwin-arm64
-            wails_platform: darwin/arm64
-          - os: macos-15-intel
-            platform: darwin-amd64
-            wails_platform: darwin/amd64
           - os: windows-2022
             platform: windows-amd64
             wails_platform: windows/amd64
-          - os: ubuntu-24.04
-            platform: linux-amd64
-            wails_platform: linux/amd64
     steps:
       - uses: actions/checkout@v4
 
@@ -486,27 +477,9 @@ jobs:
       - name: Check complete platform set
         run: |
           set -euo pipefail
-          mapfile -t zips < <(find dist -maxdepth 1 -name "LuckyTV-${VERSION}-*.zip" ! -name "*.delta.zip" | LC_ALL=C sort)
-          if [[ "${#zips[@]}" -ne 4 ]]; then
-            echo "Expected 4 platform zips on draft $VERSION before signing desktop-update.json, found ${#zips[@]}."
-            printf '%s\n' "${zips[@]}"
-            exit 1
-          fi
-          for name in "darwin-arm64.dmg" "darwin-amd64.dmg" "windows-amd64-setup.exe" "linux-amd64.deb"; do
-            test -s "dist/LuckyTV-${VERSION}-${name}"
-          done
-          if [[ -n "${PREVIOUS_VERSION:-}" ]]; then
-            delta_count=0
-            for platform in darwin-arm64 darwin-amd64 windows-amd64 linux-amd64; do
-              if [[ -s "dist/LuckyTV-${VERSION}-${platform}-from-${PREVIOUS_VERSION}.delta.zip" ]]; then
-                delta_count=$((delta_count + 1))
-              fi
-            done
-            if [[ "$delta_count" -ne 4 ]]; then
-              echo "::warning::Found ${delta_count}/4 delta archives from ${PREVIOUS_VERSION}; omitting incomplete delta set."
-              rm -f dist/LuckyTV-"${VERSION}"-*-from-"${PREVIOUS_VERSION}".delta.zip
-            fi
-          fi
+          test -s "dist/LuckyTV-${VERSION}-windows-amd64.zip"
+          test -s "dist/LuckyTV-${VERSION}-windows-amd64-setup.exe"
+          rm -f dist/LuckyTV-"${VERSION}"-*-from-"${PREVIOUS_VERSION}".delta.zip
 
       - name: Sign and verify desktop-update.json
         working-directory: backend
@@ -518,29 +491,19 @@ jobs:
             --changelog ../CHANGELOG.md \
             --download-base "$UPDATER_DOWNLOAD_BASE" \
             --expect-public-key "$LUCKYTV_UPDATER_PUBLIC_KEY" \
-            --require-platforms darwin-arm64,darwin-amd64,windows-amd64,linux-amd64 \
-            --asset "darwin-arm64=../dist/LuckyTV-${VERSION}-darwin-arm64.zip" \
-            --asset "darwin-amd64=../dist/LuckyTV-${VERSION}-darwin-amd64.zip" \
+            --require-platforms windows-amd64 \
             --asset "windows-amd64=../dist/LuckyTV-${VERSION}-windows-amd64.zip" \
-            --asset "linux-amd64=../dist/LuckyTV-${VERSION}-linux-amd64.zip" \
             --output "../dist/desktop-update.json"
           go run ./cmd/update-release verify \
             --envelope "../dist/desktop-update.json" \
             --public-key-text "$LUCKYTV_UPDATER_PUBLIC_KEY"
           if python3 -c 'import os, re, sys; m = re.match(r"^v(\d+)\.(\d+)\.(\d+)$", os.environ["VERSION"]); sys.exit(0 if m and (int(m[1]), int(m[2]), int(m[3])) >= (2, 1, 0) else 1)'; then
-            delta_args=()
-            if [[ -n "${PREVIOUS_VERSION:-}" ]] && [[ -s "../dist/LuckyTV-${VERSION}-darwin-arm64-from-${PREVIOUS_VERSION}.delta.zip" ]]; then
-              for platform in darwin-arm64 darwin-amd64 windows-amd64 linux-amd64; do
-                delta_args+=(--delta "${platform}=${PREVIOUS_VERSION}=../dist/LuckyTV-${VERSION}-${platform}-from-${PREVIOUS_VERSION}.delta.zip")
-              done
-            fi
             go run ./cmd/update-release sign \
               --schema 2 \
               --version "$VERSION" \
               --from-envelope "../dist/desktop-update.json" \
               --download-base "$UPDATER_DOWNLOAD_BASE" \
               --expect-public-key "$LUCKYTV_UPDATER_PUBLIC_KEY" \
-              "${delta_args[@]}" \
               --output "../dist/desktop-update-v2.json"
             go run ./cmd/update-release verify \
               --envelope "../dist/desktop-update-v2.json" \
@@ -552,6 +515,10 @@ jobs:
           set -euo pipefail
           assets=("dist/desktop-update.json")
           [[ -f dist/desktop-update-v2.json ]] && assets+=("dist/desktop-update-v2.json")
-          assets+=(dist/LuckyTV-"$VERSION"-*.zip dist/LuckyTV-"$VERSION"-*.dmg dist/LuckyTV-"$VERSION"-*-setup.exe dist/LuckyTV-"$VERSION"-*.deb dist/LuckyTV-"$VERSION"-ffprobe-darwin-*-sources.tar.gz dist/LuckyTV-"$VERSION"-ffmpeg-wasm-sources.tar.gz)
+          assets+=(
+            "dist/LuckyTV-${VERSION}-windows-amd64.zip"
+            "dist/LuckyTV-${VERSION}-windows-amd64-setup.exe"
+            "dist/LuckyTV-${VERSION}-ffmpeg-wasm-sources.tar.gz"
+          )
           gh release upload "$VERSION" --clobber "${assets[@]}"
           gh release edit "$VERSION" --draft=false --latest

@@ -6,6 +6,11 @@ All notable public changes to LuckyTV are documented in this file.
 
 - 插件模型目录：声明式协议可以声明 `models` / `modelsResponse`，在「读取模型」时直接列出服务当前可用模型；Ollama 本机服务不再需要手填模型 ID，无鉴权协议读取目录也不再要求 API Key。
 
+## v2.2.9
+
+- 桌面发布切换为 Windows 单平台验收与发布：Windows 构建、安装器和安装生命周期通过后直接发布，不再等待或依赖 macOS、Linux 产物。
+- Windows 发布不再要求上一次版本 fixture，也不再用四平台完整性检查阻塞 Windows 更新 feed。
+
 ## v2.2.8
 
 - 桌面发布流程移除对旧仓库 Windows 升级 fixture 的依赖，改为直接验收本次全新构建的 Windows 安装包，避免旧 Release 资源已下线导致发布中断。
