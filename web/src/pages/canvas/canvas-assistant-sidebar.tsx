@@ -291,6 +291,11 @@ export function CanvasAssistantSidebar(props: Props) {
                     ) : null}
                 </div>
             ) : null}
+            {!assistant.status?.available && assistant.status?.reason !== "host_starting" && (assistant.status?.detail || assistant.status?.logPath) ? (
+                <p className="canvas-assistant-meta" role="status" title={assistant.status?.logPath || undefined}>
+                    {assistant.status?.detail ? `启动失败：${assistant.status.detail}` : `本地日志：${assistant.status?.logPath}`}
+                </p>
+            ) : null}
 
             <div ref={logRef} className="canvas-assistant-log" onScroll={() => { const node = logRef.current; if (node) followLatestRef.current = node.scrollHeight - node.scrollTop - node.clientHeight < 48; }}>
                 {assistant.historyError ? <div className="canvas-assistant-notice" role="status"><span>{assistant.historyError}</span><Button size="small" onClick={() => void assistant.reloadHistory()}>重新读取</Button></div> : !assistant.historyLoaded && assistant.status?.reason !== "model_not_configured" ? <p className="canvas-assistant-meta" role="status">正在读取对话…</p> : null}

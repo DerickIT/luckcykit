@@ -34,6 +34,8 @@ export type CanonicalAudioClip = {
     fadeInMs?: number;
     fadeOutMs?: number;
     muted?: boolean;
+    /** 循环补齐：整源重复，片段时长不受源长度限制。 */
+    loop?: boolean;
 };
 
 export type CanonicalSubtitle = {
@@ -114,7 +116,7 @@ export function applySourceFacts(plan: CanonicalTimelinePlan, facts: Record<stri
         if (!fact) throw new Error("找不到素材：" + clip.clipId);
         if (!fact.hasAudio) throw new Error("独立音频素材没有可用音轨");
         if (fact.durationMs <= 0) throw new Error("无法解析素材：" + clip.clipId);
-        if (clip.sourceStartMs + clip.durationMs > fact.durationMs + DURATION_TOLERANCE_MS) {
+        if (!clip.loop && clip.sourceStartMs + clip.durationMs > fact.durationMs + DURATION_TOLERANCE_MS) {
             throw new Error("素材时长不足，请调整裁剪范围：" + clip.clipId);
         }
     }

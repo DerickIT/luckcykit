@@ -360,6 +360,8 @@ export function useCanvasGenerationOrchestration({
                 return;
             }
             void handleGenerateNode(node.id, "audio", prompt);
+            // 不自动打开时间线（会打断画布上的其它操作），只提示显式入口。
+            message.info("旁白生成中；完成后可点该音频节点的「以此音频制作视频」进入时间线");
         },
         [handleGenerateNode, message],
     );

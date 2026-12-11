@@ -97,6 +97,24 @@ type AppearanceSkinTheme struct {
 
 func DefaultSkinThemes() []AppearanceSkinTheme {
 	classic := defaultClassicAppearanceSkin()
+	goodluck := CloneSkin(classic, "goodluck", "好运红", "朱砂幸运红 · 日夜双模式")
+	goodluck.Tokens.Light = tintAppearanceSkinMode(goodluck.Tokens.Light, appearanceSkinPalette{
+		canvas: "#fff9f5", surface: "#ffffff", subtle: "#fff0ea", raised: "#f6d9cf", overlay: "#ffffff", text: "#321719", muted: "#765a5b", border: "#e9c9c1",
+		primary: "#c6282d", primaryHover: "#a91f25", primaryActive: "#8f1b20", primaryForeground: "#ffffff", selected: "#f8d9d2", selectedHover: "#f1c9c1", selectedActive: "#eab8ae", selectedForeground: "#7d1f24", info: "#4378a8",
+		switchChecked: "#c6282d", switchCheckedHover: "#a91f25", switchCheckedHandle: "#ffffff", switchUnchecked: "#c9aaa5", switchUncheckedHover: "#af8f8a", switchUncheckedHandle: "#ffffff",
+		success: "#2f7d52", warning: "#b87918", danger: "#bd3035", dangerHover: "#a3262b", dangerActive: "#8c1e23", dangerForeground: "#ffffff",
+		workspace: "#fffaf7", grid: "#f5e2dc", adminBackground: "#fff2ed", adminSurface: "#ffffff", adminSubtle: "#fff7f3", adminStrong: "#f1d2c8", authBackground: "#250d10", authPanel: "#351316", authCard: "#451b1e", authAccent: "#f6b3a4", authMuted: "#d3a9a0",
+	})
+	goodluck.Tokens.Dark = tintAppearanceSkinMode(goodluck.Tokens.Dark, appearanceSkinPalette{
+		canvas: "#160b0c", surface: "#211214", subtle: "#2c1719", raised: "#492126", overlay: "#281517", text: "#fff3ee", muted: "#d6b7b2", border: "#573235",
+		primary: "#e34a4f", primaryHover: "#f06a6e", primaryActive: "#c6282d", primaryForeground: "#2b0a0c", selected: "#572125", selectedHover: "#672a2f", selectedActive: "#773238", selectedForeground: "#ffd8ce", info: "#86b8e5",
+		switchChecked: "#e34a4f", switchCheckedHover: "#f06a6e", switchCheckedHandle: "#2b0a0c", switchUnchecked: "#654044", switchUncheckedHover: "#7c5055", switchUncheckedHandle: "#fff3ee",
+		success: "#6fd39a", warning: "#e5b85c", danger: "#ff8585", dangerHover: "#ffaaa6", dangerActive: "#e86568", dangerForeground: "#31090b",
+		workspace: "#1b0e10", grid: "#31191c", adminBackground: "#180b0d", adminSurface: "#241214", adminSubtle: "#30181b", adminStrong: "#492126", authBackground: "#100608", authPanel: "#1b0b0e", authCard: "#2a1216", authAccent: "#f6b3a4", authMuted: "#ba8989",
+	})
+	goodluck.Tokens.Components = appearanceSkinComponentPreset(9, 8, 16, 14, 10, 5)
+	goodluck.Locked = true
+
 	studio := CloneSkin(classic, "studio-indigo", "青瓷工作室", "雾白青瓷 · 珊瑚点睛")
 	studio.Tokens.Light = tintAppearanceSkinMode(studio.Tokens.Light, appearanceSkinPalette{
 		canvas: "#f6f8f9", surface: "#ffffff", subtle: "#edf4f3", raised: "#d7e8e5", overlay: "#ffffff", text: "#142026", muted: "#607079", border: "#d5e0e2",
@@ -148,7 +166,7 @@ func DefaultSkinThemes() []AppearanceSkinTheme {
 	})
 	violet.Tokens.Components = appearanceSkinComponentPreset(7, 7, 12, 14, 9, 4)
 
-	return []AppearanceSkinTheme{classic, studio, warm, violet}
+	return []AppearanceSkinTheme{classic, studio, warm, violet, goodluck}
 }
 
 func defaultClassicAppearanceSkin() AppearanceSkinTheme {
@@ -222,7 +240,7 @@ func NormalizeSkinThemes(themes []AppearanceSkinTheme) []AppearanceSkinTheme {
 		result[index].ID = strings.ToLower(strings.TrimSpace(result[index].ID))
 		result[index].Name = strings.TrimSpace(result[index].Name)
 		result[index].Description = strings.TrimSpace(result[index].Description)
-		result[index].Locked = result[index].ID == DefaultSkinID
+		result[index].Locked = result[index].ID == DefaultSkinID || result[index].ID == legacySkinID
 		var fallback AppearanceSkinTokens
 		for _, builtin := range builtins {
 			if builtin.ID == result[index].ID {

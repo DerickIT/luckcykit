@@ -5,6 +5,7 @@ import type { TimelineRenderSource } from "../../src/lib/timeline/timeline-to-ff
 export const receipt = {
     local: [] as TimelineRenderSource[][], remote: [] as TimelineProject[],
     downloads: 0, created: 0, aborted: 0,
+    savedSubtitles: null as null | { nodeId: string; entries: { index: number; startMs: number; endMs: number; text: string }[] },
     failLocal: () => {}, failRemote: () => {},
 };
 

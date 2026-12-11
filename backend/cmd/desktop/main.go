@@ -76,9 +76,9 @@ func desktopWindowOptions() application.WebviewWindowOptions {
 	darkTitle := application.NewRGBPtr(13, 15, 18)
 	return application.WebviewWindowOptions{
 		Name:             mainWindowName,
-		Title:            "LuckyTV",
+		Title:            "好运 TV",
 		Width:            1440,
-		Height:           960,
+		Height:           900,
 		BackgroundColour: application.NewRGB(13, 15, 18),
 		URL:              "/",
 		Hidden:           true,
@@ -103,7 +103,7 @@ func desktopWindowOptions() application.WebviewWindowOptions {
 func desktopAppOptions(app *DesktopApp) application.Options {
 	return application.Options{
 		Name:        "LuckyTV",
-		Description: "LuckyTV 本地工作台",
+		Description: "好运 TV 本地创作工作台",
 		Assets: application.AssetOptions{
 			Handler: desktopAssetRouter{
 				api:    desktopAssetHandler{app: app},

@@ -99,16 +99,18 @@ func fitStartupWindow() error {
 	return nil
 }
 
+// startupWorkAreaMargin keeps the window away from screen edges so the frame
+// and shadow stay visible on small displays.
+const startupWorkAreaMargin = 32
+
 func fitRectToWorkArea(window, work startupWindowRect) startupWindowRect {
 	width, height := window.right-window.left, window.bottom-window.top
 	workWidth, workHeight := work.right-work.left, work.bottom-work.top
 	if width <= 0 || height <= 0 || workWidth <= 0 || workHeight <= 0 {
 		return window
 	}
-	if window.left >= work.left && window.top >= work.top && window.right <= work.right && window.bottom <= work.bottom {
-		return window
-	}
-	width, height = min(width, workWidth), min(height, workHeight)
+	width = min(width, max(workWidth-2*startupWorkAreaMargin, 1))
+	height = min(height, max(workHeight-2*startupWorkAreaMargin, 1))
 	left := work.left + (workWidth-width)/2
 	top := work.top + (workHeight-height)/2
 	return startupWindowRect{left: left, top: top, right: left + width, bottom: top + height}

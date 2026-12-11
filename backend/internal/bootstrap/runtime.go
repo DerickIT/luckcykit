@@ -19,7 +19,6 @@ import (
 
 	"luckytv/backend/internal/app"
 	"luckytv/backend/internal/assistantruntime"
-	"luckytv/backend/internal/luckytv"
 	"luckytv/backend/internal/buildinfo"
 	"luckytv/backend/internal/conversation"
 	"luckytv/backend/internal/database"
@@ -27,6 +26,7 @@ import (
 	"luckytv/backend/internal/eagle"
 	canvasHandler "luckytv/backend/internal/handler"
 	"luckytv/backend/internal/localapp"
+	"luckytv/backend/internal/luckytv"
 	"luckytv/backend/internal/modelcatalog"
 	"luckytv/backend/internal/pluginhost"
 	"luckytv/backend/internal/plugins"
@@ -51,7 +51,7 @@ type Runtime struct {
 	status           *systemStatus
 	launchToken      string
 	uiBootstrapToken string
-	luckyTV           *luckytv.Service
+	luckyTV          *luckytv.Service
 	assistantHost    *assistantruntime.Host
 	listener         net.Listener
 	httpServer       *http.Server
@@ -62,6 +62,7 @@ type Runtime struct {
 	backgroundDone   chan struct{}
 	closeErr         error
 }
+
 func Open(_ context.Context, raw Config) (result *Runtime, openErr error) {
 	cfg := raw.withDefaults()
 	if cfg.Profile != ProfileServer && cfg.Profile != ProfileDesktop {
@@ -252,7 +253,11 @@ func Open(_ context.Context, raw Config) (result *Runtime, openErr error) {
 	if cfg.Profile == ProfileDesktop {
 		_ = agentconnect.RetryStaleOneClickCredentials(agentops.NewClientRegistry(svc.DataDir()), svc.DataDir())
 	}
-	assistantHost := assistantruntime.New(assistantruntime.OptionsFromService(svc))
+	assistantHostOptions := assistantruntime.OptionsFromService(svc)
+	// 源码/开发形态没有随包 agent-host 布局：允许按仓库工作目录解析，避免内置助手不可用。
+	// 打包形态先命中随包布局，不会用到这条回退。
+	assistantHostOptions.SourceFallback = true
+	assistantHost := assistantruntime.New(assistantHostOptions)
 	svc.SetAssistantContinuationSubmitter(canvasHandler.AssistantContinuationSubmitter(svc, assistantHost))
 	api := router.Group("/api")
 	status := newSystemStatus(db, svc, true)
@@ -265,14 +270,14 @@ func Open(_ context.Context, raw Config) (result *Runtime, openErr error) {
 		Projects:           localRoot.Projects,
 		Tasks:              localRoot.Tasks,
 		Generation:         localRoot.Generation,
-		LuckyTV:             luckyTVConnection,
+		LuckyTV:            luckyTVConnection,
 		AssistantHost:      assistantHost,
 		Conversations:      conversation.New(conversation.NewStore(repo)),
 		TextReplay:         svc.TextReplay(),
 		Appearance:         svc.AppearanceDomain(),
 		Diagnostics:        svc.DiagnosticsDomain(),
 		Eagle:              eagle.New(),
-		DesktopTrust:       desktopTrust(launchToken, uiBootstrapToken),
+		DesktopTrust:       desktopTrustFor(launchToken, uiBootstrapToken, cfg.DesktopTrustToken),
 	})
 	businessCatalog := canvasHandler.NewBusinessCatalog(router.Routes())
 	canvasHandler.RegisterBusinessDiscovery(api, businessCatalog, svc)
@@ -284,6 +289,10 @@ func Open(_ context.Context, raw Config) (result *Runtime, openErr error) {
 	protected := rootHandler
 	if launchToken != "" {
 		protected = httptransport.RequireLaunchToken(launchToken)(rootHandler)
+	} else if devToken := strings.TrimSpace(cfg.DesktopTrustToken); devToken != "" {
+		// 开发态桌面（Wails 窗口 + 独立后端）：脚本把同一枚令牌交给两端。
+		// 带对令牌的请求按受信任桌面 UI 处理，其余请求仍走普通同源判断。
+		protected = httptransport.MarkDesktopAuthenticated(devToken)(rootHandler)
 	}
 	clients := agentops.NewClientRegistry(svc.DataDir())
 	rootHandler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -349,7 +358,7 @@ func Open(_ context.Context, raw Config) (result *Runtime, openErr error) {
 		status:           status,
 		launchToken:      launchToken,
 		uiBootstrapToken: uiBootstrapToken,
-		luckyTV:           luckyTVConnection,
+		luckyTV:          luckyTVConnection,
 		assistantHost:    assistantHost,
 		serveErr:         make(chan error, 1),
 	}, nil
@@ -656,6 +665,22 @@ func isLoopbackRemote(remoteAddr string) bool {
 	}
 	parsed := net.ParseIP(strings.Trim(host, "[]"))
 	return parsed != nil && parsed.IsLoopback()
+}
+
+// desktopTrustFor 在打包桌面用「启动令牌 + UI 启动凭据」判定受信任桌面壳；
+// 开发态桌面（独立后端）只有脚本注入的共用令牌，凭它判定即可。
+func desktopTrustFor(launchToken, uiToken, devToken string) func(*http.Request) bool {
+	if trust := desktopTrust(launchToken, uiToken); trust != nil {
+		return trust
+	}
+	want := []byte(strings.TrimSpace(devToken))
+	if len(want) == 0 {
+		return nil
+	}
+	return func(r *http.Request) bool {
+		got := []byte(r.Header.Get(httptransport.LaunchTokenHeader))
+		return len(got) == len(want) && subtle.ConstantTimeCompare(got, want) == 1
+	}
 }
 
 // desktopTrust 用桌面启动令牌判定请求是否来自受信任的桌面壳。

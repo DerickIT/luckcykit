@@ -54,7 +54,8 @@ func ApplySourceFacts(plan *Plan, facts map[string]SourceFacts) error {
 		if fact.DurationMs <= 0 {
 			return fmt.Errorf("%w：%s", ErrUnreadableSource, clip.ClipID)
 		}
-		if clip.SourceStartMs+clip.DurationMs > fact.DurationMs+DurationToleranceMs {
+		// 循环片段按整源重复补齐，片段时长不受源长度限制。
+		if !clip.Loop && clip.SourceStartMs+clip.DurationMs > fact.DurationMs+DurationToleranceMs {
 			return fmt.Errorf("%w：%s", ErrInsufficientDuration, clip.ClipID)
 		}
 	}

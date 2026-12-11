@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 120" role="img" aria-labelledby="title desc">
+  <title id="title">好运 TV</title>
+  <desc id="desc">朱红四叶草与好运 TV 字标</desc>
+  <defs>
+    <linearGradient id="red" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#E34A4F"/>
+      <stop offset="1" stop-color="#A91F25"/>
+    </linearGradient>
+    <g id="leaf">
+      <circle cx="-72" cy="-260" r="100"/>
+      <circle cx="72" cy="-260" r="100"/>
+      <path d="M 26 0 L 72 -260 L -72 -260 L -26 0 Z"/>
+    </g>
+  </defs>
+  <rect x="8" y="8" width="104" height="104" rx="28" fill="url(#red)"/>
+  <g transform="translate(60 60) scale(0.1111)" fill="#FFF8F2">
+    <use href="#leaf"/>
+    <use href="#leaf" transform="rotate(90)"/>
+    <use href="#leaf" transform="rotate(180)"/>
+    <use href="#leaf" transform="rotate(270)"/>
+    <circle cx="0" cy="0" r="18"/>
+  </g>
+  <text x="136" y="72" fill="#8F2026" font-family="Microsoft YaHei, PingFang SC, sans-serif" font-size="48" font-weight="700" letter-spacing="2">好运</text>
+  <text x="286" y="72" fill="#B87918" font-family="Arial, sans-serif" font-size="36" font-weight="700" letter-spacing="3">TV</text>
+</svg>

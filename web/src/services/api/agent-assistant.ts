@@ -31,6 +31,10 @@ export type AgentHostStatus = {
     model?: AssistantModelInfo;
     url?: string;
     health?: { raw?: string };
+    /** 宿主本地日志位置：桌面形态没有控制台，排查“助手为什么不可用”先看它。 */
+    logPath?: string;
+    /** 最近一次启动失败的原因（不含凭据），用于把“没准备好”说具体。 */
+    detail?: string;
 };
 
 /**

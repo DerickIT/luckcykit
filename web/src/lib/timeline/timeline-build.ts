@@ -11,11 +11,36 @@ function nodeDurationMs(node: CanvasNodeData, fallbackMs = 4_000): number {
     return durationMs && durationMs > 0 ? Math.round(durationMs) : fallbackMs;
 }
 
+/** 节点字幕条目 → 时间线字幕片段（起点相对 baseMs 偏移，右缘不越过片段时长）。 */
+function nodeSubtitleClips(node: CanvasNodeData, baseMs: number, durationMs: number): TimelineClip[] {
+    const clips: TimelineClip[] = [];
+    for (const entry of node.metadata?.subtitleEntries || []) {
+        const text = (entry.text || "").trim();
+        if (!text) continue;
+        const startMs = baseMs + Math.max(0, entry.startMs);
+        const endMs = baseMs + Math.max(entry.startMs, Math.min(entry.endMs, durationMs || entry.endMs));
+        clips.push({
+            id: `clip-${node.id}-sub-${entry.index}`,
+            kind: "subtitle",
+            nodeId: node.id,
+            trackId: DEFAULT_SUBTITLE_TRACK_ID,
+            startMs,
+            durationMs: Math.max(100, endMs - startMs),
+            title: text,
+            sourceStartMs: entry.startMs,
+            sourceDurationMs: Math.max(0, entry.endMs - entry.startMs),
+            subtitleEntryIndex: entry.index,
+            text,
+        });
+    }
+    return clips;
+}
+
 /**
  * 从画布节点生成时间线片段。
  * - 视频节点 → 视频轨片段（顺序排布，首尾相接）；
  * - 音频节点 → 音频轨片段（顺序排布）；
- * - 视频节点的字幕条目 → 字幕轨片段（相对该视频片段起点偏移）。
+ * - 视频/音频节点的字幕条目 → 字幕轨片段（相对该片段起点偏移）。
  */
 export function buildTimelineFromNodes(nodes: CanvasNodeData[], primaryAudioNodeId?: string): TimelineProject {
     const videoNodes = nodes.filter((node) => node.type === "video" && Boolean(node.metadata?.content || node.metadata?.storageKey));
@@ -37,24 +62,7 @@ export function buildTimelineFromNodes(nodes: CanvasNodeData[], primaryAudioNode
             sourceDurationMs: durationMs,
         });
 
-        const entries = node.metadata?.subtitleEntries || [];
-        for (const entry of entries) {
-            const startMs = videoCursorMs + Math.max(0, entry.startMs);
-            const endMs = videoCursorMs + Math.max(entry.startMs, Math.min(entry.endMs, durationMs));
-            clips.push({
-                id: `clip-${node.id}-sub-${entry.index}`,
-                kind: "subtitle",
-                nodeId: node.id,
-                trackId: DEFAULT_SUBTITLE_TRACK_ID,
-                startMs,
-                durationMs: Math.max(100, endMs - startMs),
-                title: entry.text || "字幕",
-                sourceStartMs: entry.startMs,
-                sourceDurationMs: Math.max(0, entry.endMs - entry.startMs),
-                subtitleEntryIndex: entry.index,
-                text: entry.text,
-            });
-        }
+        clips.push(...nodeSubtitleClips(node, videoCursorMs, durationMs));
         videoCursorMs += durationMs;
     }
 
@@ -78,6 +86,9 @@ export function buildTimelineFromNodes(nodes: CanvasNodeData[], primaryAudioNode
             fadeInMs: 0,
             fadeOutMs: 0,
         });
+        // 旁白音频同样把节点字幕带入时间线（相对音频片段起点偏移），
+        // 这样估算字幕、手动字幕都能跟着音频片段一起移动和导出。
+        clips.push(...nodeSubtitleClips(node, audioCursorMs, durationMs));
         audioCursorMs += durationMs;
     }
 
@@ -115,7 +126,8 @@ export function ensureTimelinePrimaryAudio(timeline: TimelineProject, nodes: Can
         fadeInMs: 0,
         fadeOutMs: 0,
     };
-    const clips = [clip, ...timeline.clips];
+    // 旁白节点自带字幕时一并入轨，避免「以此音频制作视频」后字幕丢失。
+    const clips = [clip, ...nodeSubtitleClips(node, 0, durationMs), ...timeline.clips];
     return {
         ...timeline,
         clips,
@@ -136,11 +148,11 @@ export function isNodeInTimeline(nodeId: string, timeline: TimelineProject | nul
  */
 export function syncNodeSubtitlesToTimeline(timeline: TimelineProject, nodeId: string, entries: SrtEntry[]): TimelineProject {
     const subtitleTrackId = timeline.tracks.find((track) => track.kind === "subtitle")?.id ?? DEFAULT_SUBTITLE_TRACK_ID;
-    const videoClip = timeline.clips.find((clip) => clip.nodeId === nodeId && clip.kind === "video");
+    const anchorClip = timeline.clips.find((clip) => clip.nodeId === nodeId && (clip.kind === "video" || clip.kind === "audio"));
     const hasSubtitleClips = timeline.clips.some((clip) => clip.nodeId === nodeId && clip.kind === "subtitle");
-    if (!videoClip && !hasSubtitleClips) return timeline;
-    const baseMs = videoClip?.startMs ?? 0;
-    const sourceDurationMs = videoClip?.sourceDurationMs || videoClip?.durationMs || 0;
+    if (!anchorClip && !hasSubtitleClips) return timeline;
+    const baseMs = anchorClip?.startMs ?? 0;
+    const sourceDurationMs = anchorClip?.sourceDurationMs || anchorClip?.durationMs || 0;
     const clips = timeline.clips.filter((clip) => !(clip.nodeId === nodeId && clip.kind === "subtitle"));
     for (const entry of entries) {
         const text = (entry.text || "").trim();
@@ -170,47 +182,30 @@ export function syncNodeSubtitlesToTimeline(timeline: TimelineProject, nodeId: s
 }
 
 /**
- * 打开时间线弹窗时的兜底同步：以时间线内已有视频片段为锚点，按节点
+ * 打开时间线弹窗时的兜底同步：以时间线内已有视频/音频片段为锚点，按节点
  * subtitleEntries 重建该节点的字幕片段（删除旧片段、补齐新增条目）。
- * 仅处理已入轨的节点，避免把未入轨节点的字幕凭空加进时间线。
+ * 仅处理已入轨的节点，避免把未入轨节点的字幕凭空加进时间线；同一节点有多个
+ * 片段时以最先出现的片段作为 0 基准。
  */
 export function syncTimelineSubtitleClips(timeline: TimelineProject, nodes: CanvasNodeData[]): TimelineProject {
     const subtitleTrackId = timeline.tracks.find((track) => track.kind === "subtitle")?.id ?? DEFAULT_SUBTITLE_TRACK_ID;
+    const seen = new Set<string>();
+    let clips = [...timeline.clips];
     let changed = false;
-    const clips = [...timeline.clips];
-    for (const videoClip of timeline.clips) {
-        if (videoClip.kind !== "video") continue;
-        const node = nodes.find((item) => item.id === videoClip.nodeId);
+    for (const anchor of timeline.clips) {
+        if (anchor.kind !== "video" && anchor.kind !== "audio") continue;
+        if (seen.has(anchor.nodeId)) continue;
+        seen.add(anchor.nodeId);
+        const node = nodes.find((item) => item.id === anchor.nodeId);
         if (!node) continue;
-        const stale = clips.filter((clip) => clip.kind === "subtitle" && clip.nodeId === videoClip.nodeId);
-        if (stale.length) {
-            for (const staleClip of stale) {
-                const index = clips.indexOf(staleClip);
-                if (index >= 0) clips.splice(index, 1);
-            }
+        const staleIds = new Set(clips.filter((clip) => clip.kind === "subtitle" && clip.nodeId === anchor.nodeId).map((clip) => clip.id));
+        if (staleIds.size) {
+            clips = clips.filter((clip) => !staleIds.has(clip.id));
             changed = true;
         }
-        const entries = node.metadata?.subtitleEntries || [];
-        const baseMs = videoClip.startMs;
-        const sourceDurationMs = videoClip.sourceDurationMs || videoClip.durationMs || 0;
-        for (const entry of entries) {
-            const text = (entry.text || "").trim();
-            if (!text) continue;
-            const startMs = baseMs + Math.max(0, entry.startMs);
-            const endMs = baseMs + Math.max(entry.startMs, Math.min(entry.endMs, sourceDurationMs || entry.endMs));
-            clips.push({
-                id: `clip-${videoClip.nodeId}-sub-${entry.index}`,
-                kind: "subtitle",
-                nodeId: videoClip.nodeId,
-                trackId: subtitleTrackId,
-                startMs,
-                durationMs: Math.max(100, endMs - startMs),
-                title: text,
-                sourceStartMs: entry.startMs,
-                sourceDurationMs: Math.max(0, entry.endMs - entry.startMs),
-                subtitleEntryIndex: entry.index,
-                text,
-            });
+        const rebuilt = nodeSubtitleClips(node, anchor.startMs, anchor.sourceDurationMs || anchor.durationMs || 0).map((clip) => ({ ...clip, trackId: subtitleTrackId }));
+        if (rebuilt.length) {
+            clips = [...clips, ...rebuilt];
             changed = true;
         }
     }

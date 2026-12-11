@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -385,5 +386,87 @@ func TestFormatSRTTimestamp(t *testing.T) {
 	}
 	if got := FormatSRTTimestamp(-1); got != "00:00:00,000" {
 		t.Fatalf("got %s", got)
+	}
+}
+
+// 多音频轨（旁白 + 背景音乐）在编译与原生渲染里必须同时混音，而不是互相挤占。
+func TestCompileMixesOverlappingAudioTracks(t *testing.T) {
+	bgm := clip("clip-bgm", KindAudio, "track-audio-2", 0, 4000, "resource:res-bgm")
+	bgm.Volume = 0.3
+	bgm.FadeInMs = 500
+	bgm.FadeOutMs = 500
+	project := Project{
+		Version: 2,
+		Tracks: []Track{
+			{ID: "track-video-1", Kind: KindVideo},
+			{ID: "track-audio-1", Kind: KindAudio},
+			{ID: "track-audio-2", Kind: KindAudio},
+		},
+		Clips: []Clip{
+			clip("clip-video", KindVideo, "track-video-1", 0, 4000, "resource:res-video"),
+			clip("clip-narration", KindAudio, "track-audio-1", 0, 4000, "resource:res-voice"),
+			bgm,
+		},
+	}
+	plan, err := Compile(project, nil, DefaultOptions())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(plan.Audio) != 2 {
+		t.Fatalf("audio clips=%+v", plan.Audio)
+	}
+	if plan.Audio[0].ClipID != "clip-bgm" || plan.Audio[0].Volume != 0.3 || plan.Audio[0].FadeInMs != 500 {
+		t.Fatalf("bgm lost volume/fade: %+v", plan.Audio[0])
+	}
+	if plan.Audio[1].ClipID != "clip-narration" || plan.Audio[1].StartMs != 0 {
+		t.Fatalf("narration moved: %+v", plan.Audio[1])
+	}
+
+	args := BuildFFmpegArgs(*plan, map[string]string{
+		plan.Segments[0].SourceID: "src-video.mp4",
+		plan.Audio[0].SourceID:    "src-bgm.mp3",
+		plan.Audio[1].SourceID:    "src-voice.mp3",
+	}, "out.mp4")
+	joined := strings.Join(args, " ")
+	for _, want := range []string{"amix=inputs=3", "volume=0.300", "afade=t=in:st=0:d=0.500", "afade=t=out:st=3.500:d=0.500"} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("args missing %q: %s", want, joined)
+		}
+	}
+}
+
+// 背景音乐循环：片段长于源时按整源重复补齐，不被源时长校验拒绝。
+func TestCompileLoopedAudioRepeatsWholeSource(t *testing.T) {
+	bgm := clip("clip-bgm", KindAudio, "track-audio-2", 0, 2_000, "resource:res-bgm")
+	bgm.Loop = true
+	bgm.SourceStartMs = 1_000
+	bgm.SourceDurationMs = 2_000
+	project := Project{
+		Version: 2,
+		Tracks:  []Track{{ID: "track-video-1", Kind: KindVideo}, {ID: "track-audio-2", Kind: KindAudio}},
+		Clips: []Clip{
+			clip("clip-video", KindVideo, "track-video-1", 0, 2_000, "resource:res-video"),
+			bgm,
+		},
+	}
+	hasAudio := true
+	sources := []SourceMeta{{ID: "clip-video", Kind: KindVideo, HasVideo: boolPtr(true), HasAudio: boolPtr(false), DurationMs: 2_000}, {ID: "clip-bgm", Kind: KindAudio, HasAudio: boolPtr(true), DurationMs: 2_000}}
+	plan, err := Compile(project, sources, DefaultOptions())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(plan.Audio) != 1 || !plan.Audio[0].Loop {
+		t.Fatalf("loop lost: %+v", plan.Audio)
+	}
+	if plan.Audio[0].SourceStartMs != 0 {
+		t.Fatalf("loop must restart from source start: %+v", plan.Audio[0])
+	}
+	facts := map[string]SourceFacts{"clip-video": {HasVideo: true, DurationMs: 2_000}, "clip-bgm": {HasAudio: hasAudio, DurationMs: 2_000}}
+	if err := ApplySourceFacts(plan, facts); err != nil {
+		t.Fatalf("loop must ignore source length: %v", err)
+	}
+	args := BuildFFmpegArgs(*plan, map[string]string{plan.Segments[0].SourceID: "src-video.mp4", plan.Audio[0].SourceID: "src-bgm.mp3"}, "out.mp4")
+	if !strings.Contains(strings.Join(args, " "), "-stream_loop -1") {
+		t.Fatalf("loop missing from ffmpeg args: %v", args)
 	}
 }

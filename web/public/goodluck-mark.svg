@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title desc">
+  <title id="title">好运</title>
+  <desc id="desc">朱红底奶白四叶草好运标记</desc>
+  <defs>
+    <linearGradient id="red" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#E34A4F"/><stop offset="1" stop-color="#A91F25"/></linearGradient>
+    <g id="leaf">
+      <circle cx="-72" cy="-260" r="100"/>
+      <circle cx="72" cy="-260" r="100"/>
+      <path d="M 26 0 L 72 -260 L -72 -260 L -26 0 Z"/>
+    </g>
+  </defs>
+  <rect x="6" y="6" width="116" height="116" rx="32" fill="url(#red)"/>
+  <g transform="translate(64 64) scale(0.1222)" fill="#FFF8F2">
+    <use href="#leaf"/>
+    <use href="#leaf" transform="rotate(90)"/>
+    <use href="#leaf" transform="rotate(180)"/>
+    <use href="#leaf" transform="rotate(270)"/>
+    <circle cx="0" cy="0" r="18"/>
+  </g>
+</svg>

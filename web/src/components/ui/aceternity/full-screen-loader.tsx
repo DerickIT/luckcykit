@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 
+import { BRAND_MARK_FALLBACK_URL, BrandLogo } from "@/components/brand/brand-logo";
 import { cn } from "@/lib/utils";
 
+const goodluckFallback = <img src={BRAND_MARK_FALLBACK_URL} alt="好运 TV" className="luckytv-loading-logo-fallback-image" />;
 type FullScreenLoaderProps = {
     label?: string;
     detail?: string;
@@ -17,7 +19,7 @@ export function FullScreenLoader({ label = "正在恢复工作区", detail = "�
             aria-label={`${label}，${detail}`}
             className={cn("full-screen-loader", className)}
         >
-            <span className="luckytv-loading-logo" aria-hidden="true" />
+            <BrandLogo className="luckytv-loading-logo" fallback={goodluckFallback} alt="好运 TV" />
         </div>
     );
 }
@@ -33,7 +35,7 @@ export function WorkspaceRouteLoader({ label = "正在打开页面" }: { label?:
     return (
         <section data-workspace-route-loader className={cn("workspace-route-loader", visible && "is-visible")} role="status" aria-live="polite" aria-label={label}>
             <div className="workspace-route-loader-content">
-                <span className="luckytv-loading-logo is-compact" aria-hidden="true" />
+                <BrandLogo variant="mark" className="luckytv-loading-logo is-compact" fallback={goodluckFallback} alt="好运 TV" />
                 <span>{label}</span>
             </div>
         </section>

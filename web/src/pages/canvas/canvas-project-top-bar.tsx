@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import { Check, ChevronDown, ChevronUp, Clapperboard, CloudUpload, Columns2, CopyPlus, Focus, FolderKanban, Gauge, History, Home, LayoutGrid, MoreHorizontal, Pencil, Plus, Redo2, Save, Search, Sparkles, Trash2, Undo2, Upload, Workflow, X } from "lucide-react";
 import { App, Button, Dropdown, Tooltip } from "antd";
 
-import { BrandLogoFrame } from "@/components/brand/brand-logo";
+import { BRAND_MARK_FALLBACK_URL, BrandLogoFrame } from "@/components/brand/brand-logo";
 import { canvasDockStyle } from "@/lib/canvas/canvas-aceternity-style";
 import { projectViewPath } from "@/lib/project-routes";
 import type { CanvasContextSummary } from "@/lib/canvas/canvas-context-summary";
@@ -220,7 +220,7 @@ export function CanvasTopBar({
                                 {libtvChrome ? (
                                     <span className="canvas-topbar-libtv-brand-mark" aria-hidden="true" />
                                 ) : (
-                                    <BrandLogoFrame className="canvas-topbar-brand-mark" logoClassName="canvas-topbar-brand-mark-image" alt="" fallback={<span className="canvas-topbar-brand-mark-fallback" aria-hidden="true">B</span>} />
+                                    <BrandLogoFrame variant="mark" className="canvas-topbar-brand-mark" logoClassName="canvas-topbar-brand-mark-image" alt="" fallback={<img src={BRAND_MARK_FALLBACK_URL} alt="" className="canvas-topbar-brand-mark-fallback" />} />
                                 )}
                                 <ChevronDown className="size-2.5 opacity-55" aria-hidden="true" />
                             </button>

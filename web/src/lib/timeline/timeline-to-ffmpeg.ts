@@ -203,10 +203,13 @@ function lowerMix(plan: CanonicalTimelinePlan, concatOutput: string, files: Map<
     const args = ["-i", concatOutput];
     const filters = ["[0:a]apad[base]"];
     audioClips.forEach((clip, index) => {
+        if (clip.loop) args.push("-stream_loop", "-1");
         args.push("-i", fileForSource(clip.sourceId, files));
         const duration = clip.durationMs / 1000;
         const volume = clip.muted ? 0 : clip.volume ?? 1;
-        filters.push(`[${index + 1}:a]atrim=start=${(clip.sourceStartMs || 0) / 1000}:duration=${duration},asetpts=PTS-STARTPTS,aresample=${cfg.sampleRate},aformat=channel_layouts=stereo,volume=${volume}${audioFadeFilter(clip)},adelay=${clip.startMs}:all=1[a${index}]`);
+        // 循环片段从整源开头重复，源内起点固定为 0（与后端 editing.Compile 一致）。
+        const sourceStart = clip.loop ? 0 : (clip.sourceStartMs || 0) / 1000;
+        filters.push(`[${index + 1}:a]atrim=start=${sourceStart}:duration=${duration},asetpts=PTS-STARTPTS,aresample=${cfg.sampleRate},aformat=channel_layouts=stereo,volume=${volume}${audioFadeFilter(clip)},adelay=${clip.startMs}:all=1[a${index}]`);
     });
     filters.push(`[base]${audioClips.map((_, index) => `[a${index}]`).join("")}amix=inputs=${audioClips.length + 1}:normalize=0:duration=first[a]`);
     args.push("-filter_complex", filters.join(";"), "-map", "0:v:0", "-map", "[a]", "-t", String(durationSec), "-c:v", "copy", "-c:a", "aac", "-ar", String(cfg.sampleRate), "-ac", "2", "-movflags", "+faststart", "timeline-mixed.mp4");

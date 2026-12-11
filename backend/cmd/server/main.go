@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"luckytv/backend/internal/bootstrap"
+	"luckytv/backend/internal/localdiag"
 
 	"github.com/gin-gonic/gin"
 )
@@ -44,14 +45,15 @@ func run(ctx context.Context) error {
 	}
 	listenAddr := env("CANVAS_BACKEND_ADDR", bootstrap.DefaultServerListenAddr)
 	runtime, err := bootstrap.Open(ctx, bootstrap.Config{
-		Profile:          bootstrap.ProfileServer,
-		DataDir:          dataDir,
-		DatabaseDriver:   env("CANVAS_DATABASE_DRIVER", "sqlite"),
-		DatabaseURL:      os.Getenv("DATABASE_URL"),
-		ListenAddr:       listenAddr,
-		AutoMigrate:      autoMigrate,
-		ShutdownTimeout:  workerTimeout,
-		RouterMiddleware: []gin.HandlerFunc{corsMiddleware},
+		Profile:           bootstrap.ProfileServer,
+		DataDir:           dataDir,
+		DatabaseDriver:    env("CANVAS_DATABASE_DRIVER", "sqlite"),
+		DatabaseURL:       os.Getenv("DATABASE_URL"),
+		ListenAddr:        listenAddr,
+		DesktopTrustToken: env("CANVAS_DESKTOP_LAUNCH_TOKEN", ""),
+		AutoMigrate:       autoMigrate,
+		ShutdownTimeout:   workerTimeout,
+		RouterMiddleware:  []gin.HandlerFunc{corsMiddleware},
 	})
 	if err != nil {
 		return err
@@ -146,6 +148,7 @@ func cors() (gin.HandlerFunc, error) {
 	return func(c *gin.Context) {
 		origin := strings.TrimSpace(c.GetHeader("Origin"))
 		if origin != "" && !allowedOriginWithPolicy(c, origin, policy) {
+			localdiag.RecordRejectedRequest(c.Request, "cors_origin_not_allowed")
 			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"code": http.StatusForbidden, "data": nil, "msg": "不允许的跨域来源"})
 			return
 		}

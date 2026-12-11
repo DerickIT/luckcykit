@@ -26,7 +26,15 @@ beforeAll(async () => {
             ? new Response(script, { headers: { "Content-Type": "text/javascript" } })
             : new Response(`<!doctype html><meta charset="UTF-8">${url.searchParams.get("mode") === "canvas-drag" ? dragStyles : ""}<div id="root"></div><script type="module" src="/harness.js"></script>`, { headers: { "Content-Type": "text/html" } });
     } });
-    const executablePath = [process.env.CHROME_PATH, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"].find((path): path is string => Boolean(path && existsSync(path)));
+    // 优先使用显式 CHROME_PATH，其次本机 Chrome/Edge；都没有时交给 Playwright 自带 Chromium。
+    const executablePath = [
+        process.env.CHROME_PATH,
+        "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+        "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+        "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
+        "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+        "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
+    ].find((path): path is string => Boolean(path && existsSync(path)));
     browser = await chromium.launch({ executablePath, headless: true });
 }, 60_000);
 afterAll(async () => { await browser?.close(); server?.stop(true); });
@@ -151,3 +159,56 @@ test("EditorExport default server route preserves all media, submits once and di
         expect((await snapshot(page)).downloads).toBe(0);
     } finally { await page.close(); }
 }, 15_000);
+
+
+// 画布时间线的新增能力（多音频轨、循环、整轨静音）在真实浏览器渲染中可操作。
+test("canvas: 新增音频轨、循环补齐与整轨静音可用", async () => {
+    const page = await browser.newPage({ viewport: { width: 1600, height: 1100 } });
+    try {
+        await page.goto(`${server.url}?mode=canvas`);
+        // 夹具时间线是 2 条音频轨 + 1 条视频轨，规范化补一条字幕轨 = 4 条。
+        await page.getByText(/4 条轨道/).waitFor();
+
+        await page.getByRole("button", { name: "新增音频轨", exact: true }).click();
+        await page.getByText(/5 条轨道/).waitFor();
+        expect(await page.getByText("音频 3", { exact: true }).count()).toBeGreaterThan(0);
+
+        await page.locator('[data-timeline-clip-id="bgm"]').click();
+        const loopSwitch = page.getByRole("switch", { name: "循环补齐音频" });
+        await loopSwitch.waitFor();
+        expect(await loopSwitch.getAttribute("aria-checked")).toBe("false");
+        await loopSwitch.click();
+        expect(await loopSwitch.getAttribute("aria-checked")).toBe("true");
+        await page.getByText("循环至片段结束", { exact: true }).waitFor();
+
+        const mute = page.getByRole("button", { name: "静音「bgm」", exact: true });
+        await mute.click();
+        const muted = page.getByRole("button", { name: "取消静音「bgm」", exact: true });
+        await muted.waitFor();
+        expect(await muted.getAttribute("aria-pressed")).toBe("true");
+    } finally {
+        await page.close();
+    }
+});
+
+// 旁白文稿 → 估算字幕：在真实渲染里点按钮后出现字幕片段并写回音频节点。
+test("canvas: 旁白音频可生成估算字幕并写回节点", async () => {
+    const page = await browser.newPage({ viewport: { width: 1600, height: 1100 } });
+    try {
+        await page.goto(`${server.url}?mode=canvas-narration`);
+        await page.locator('[data-timeline-clip-id="clip-voice"]').click();
+        await page.getByRole("button", { name: "生成字幕", exact: true }).click();
+
+        const subtitles = page.locator('[data-timeline-clip-kind="subtitle"]');
+        expect(await subtitles.count()).toBe(2);
+        await page.getByPlaceholder("字幕文本").waitFor();
+        expect(await page.getByPlaceholder("字幕文本").inputValue()).toBe("第一句旁白。");
+
+        const saved = await page.evaluate(() => (window as any).timelineFixture.receipt.savedSubtitles);
+        expect(saved?.nodeId).toBe("voice");
+        expect(saved?.entries?.map((entry: { text: string }) => entry.text)).toEqual(["第一句旁白。", "第二句旁白。"]);
+        expect(saved?.entries?.[1]?.endMs).toBe(4000);
+    } finally {
+        await page.close();
+    }
+});

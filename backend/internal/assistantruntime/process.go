@@ -3,9 +3,12 @@ package assistantruntime
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io"
 	"net"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
@@ -15,6 +18,27 @@ import (
 )
 
 const defaultReadyTimeout = 20 * time.Second
+
+// 宿主自己的日志落到数据目录，超过上限时保留上一份：桌面形态没有控制台，
+// 只写父进程 stderr 等于丢日志，用户无法自查「助手为什么不可用」。
+const maxHostLogBytes = 4 << 20
+
+func hostLogPath(dataDir string) string {
+	return filepath.Join(dataDir, "logs", "agent-host.log")
+}
+
+func openHostLog(path string) (*os.File, error) {
+	if strings.TrimSpace(path) == "" {
+		return nil, errors.New("未提供宿主日志路径")
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return nil, err
+	}
+	if info, err := os.Stat(path); err == nil && info.Size() > maxHostLogBytes {
+		_ = os.Rename(path, path+".1")
+	}
+	return os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+}
 
 // supervisor 持有本实例启动的子进程、回环端点与实例 nonce。
 // 端点只在本进程就绪且 health 证明 nonce 之后才暴露；绝不把全局端口或别人的 PID 当成所有权。
@@ -28,6 +52,7 @@ type supervisor struct {
 	endpoint    string
 	nonce       string
 	lifetimeW   *os.File
+	logFile     *os.File
 	testOwned   bool
 }
 
@@ -105,7 +130,7 @@ func commandParts(config HostConfig) ([]string, error) {
 	return parts, nil
 }
 
-func (s *supervisor) startOwned(config HostConfig, fingerprint string, timeout time.Duration, envFor func(port int, nonce, listenFD string) []string, token string) error {
+func (s *supervisor) startOwned(config HostConfig, fingerprint string, timeout time.Duration, envFor func(port int, nonce, listenFD string) []string, token, logPath string) error {
 	s.mu.Lock()
 	if s.isRunningLocked() && !s.testOwned {
 		s.mu.Unlock()
@@ -173,8 +198,17 @@ func (s *supervisor) startOwned(config HostConfig, fingerprint string, timeout t
 	cmd := exec.Command(parts[0], parts[1:]...)
 	ConfigureHostProcess(cmd)
 	cmd.Env = envFor(port, nonce, listenFD)
-	cmd.Stdout = os.Stderr
-	cmd.Stderr = os.Stderr
+	logFile, logErr := openHostLog(logPath)
+	if logErr != nil {
+		logFile = nil
+		fmt.Fprintf(os.Stderr, "agent-host: 无法写入本地日志 %s：%v\n", logPath, logErr)
+	}
+	childOutput := io.Writer(os.Stderr)
+	if logFile != nil {
+		childOutput = io.MultiWriter(os.Stderr, logFile)
+	}
+	cmd.Stdout = childOutput
+	cmd.Stderr = childOutput
 	cmd.Stdin = lifetimeR
 	cmd.ExtraFiles = extraListenFiles(listenFile)
 
@@ -183,6 +217,9 @@ func (s *supervisor) startOwned(config HostConfig, fingerprint string, timeout t
 		s.mu.Unlock()
 		_ = lifetimeR.Close()
 		_ = lifetimeW.Close()
+		if logFile != nil {
+			_ = logFile.Close()
+		}
 		if listenFile != nil {
 			_ = listenFile.Close()
 		}
@@ -196,6 +233,9 @@ func (s *supervisor) startOwned(config HostConfig, fingerprint string, timeout t
 		s.mu.Unlock()
 		_ = lifetimeR.Close()
 		_ = lifetimeW.Close()
+		if logFile != nil {
+			_ = logFile.Close()
+		}
 		if listenFile != nil {
 			_ = listenFile.Close()
 		}
@@ -219,9 +259,13 @@ func (s *supervisor) startOwned(config HostConfig, fingerprint string, timeout t
 	s.nonce = nonce
 	s.endpoint = ""
 	s.lifetimeW = lifetimeW
+	s.logFile = logFile
 	s.testOwned = false
 	done := s.done
 	ownedCmd := cmd
+	if logFile != nil {
+		fmt.Fprintf(logFile, "\n=== agent-host 启动 %s pid=%d 命令=%q\n", time.Now().Format(time.RFC3339), cmd.Process.Pid, strings.Join(parts, " "))
+	}
 	go func() {
 		_ = ownedCmd.Wait()
 		s.mu.Lock()
@@ -229,6 +273,10 @@ func (s *supervisor) startOwned(config HostConfig, fingerprint string, timeout t
 			s.clearIdentityLocked()
 			s.cmd = nil
 			s.done = nil
+		}
+		if s.logFile == logFile && logFile != nil {
+			_ = logFile.Close()
+			s.logFile = nil
 		}
 		s.mu.Unlock()
 		close(done)

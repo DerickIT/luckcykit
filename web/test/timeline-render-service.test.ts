@@ -104,3 +104,20 @@ describe("executeTimelineRenderPlan", () => {
         expect(deleted.length).toBeGreaterThan(0);
     });
 });
+
+
+describe("looped background music", () => {
+    test("循环音频在混音步骤使用整源重复并从 0 开始", () => {
+        const canonical = videoPlan({
+            durationMs: 60_000,
+            audio: [{ clipId: "bgm", sourceId: "bgm", startMs: 0, durationMs: 60_000, sourceStartMs: 0, volume: 0.4, loop: true }],
+        });
+        const plan = lowerCanonicalPlan(canonical, [source("v"), { nodeId: "bgm", fileName: "bgm.mp3", durationMs: 15_000, hasAudio: true }]);
+        const mixStep = plan.steps.find((step) => step.kind === "mix");
+        expect(mixStep).toBeDefined();
+        const args = mixStep!.args.join(" ");
+        expect(args).toContain("-stream_loop -1");
+        expect(args).toContain("atrim=start=0:duration=60");
+        expect(args).toContain("volume=0.4");
+    });
+});

@@ -26,6 +26,11 @@ type Options struct {
 	Executable      func() (string, error)
 	GOOS            string
 	ReadyTimeout    time.Duration
+	// SourceFallback 允许在缺少随包 agent-host 时（源码/开发形态）从仓库工作目录解析宿主命令。
+	// 只在产品组合根开启；测试与嵌入方默认关闭，保持「未配置命令即 host_command_missing」的合同。
+	SourceFallback bool
+	// LookPath 解析宿主运行时（开发形态的 node/bun）；缺省用 exec.LookPath。
+	LookPath func(string) (string, error)
 }
 
 // Host 是一个助手宿主监督器实例。bootstrap 为每个运行时持有一个；
@@ -93,6 +98,14 @@ func (h *Host) State() State {
 
 func (h *Host) Running() bool {
 	return h != nil && h.proc.running()
+}
+
+// LogPath 是宿主本地日志位置；数据目录未配置时为空。
+func (h *Host) LogPath() string {
+	if h == nil || strings.TrimSpace(h.dataDir()) == "" {
+		return ""
+	}
+	return hostLogPath(h.dataDir())
 }
 
 func (h *Host) PID() int {
@@ -250,7 +263,7 @@ func (h *Host) startOwned(config HostConfig, provider assistant.Provider, opsURL
 			OpsURL:     opsURL,
 			DesktopTok: desktopToken,
 		})
-	}, h.hostToken())
+	}, h.hostToken(), hostLogPath(h.dataDir()))
 }
 
 // Restart 是「重试」按钮的真实动作：停掉旧进程再按当前配置启动。

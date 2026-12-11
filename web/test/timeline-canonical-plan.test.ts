@@ -34,4 +34,23 @@ describe("canonical plan facts", () => {
         plan.version = 2;
         expect(() => assertCanonicalPlan(plan)).toThrow("不支持的渲染计划版本");
     });
+
+    test("循环音频片段不被源时长校验拒绝", () => {
+        const plan = loadEditingPlan("gap-silent-fade.plan.json");
+        const looped = structuredClone(plan);
+        looped.audio = [{ clipId: "bgm", sourceId: "voice", startMs: 0, durationMs: 60_000, sourceStartMs: 0, volume: 1, loop: true }];
+        looped.durationMs = 60_000;
+        expect(() => applySourceFacts(looped, {
+            tone: { hasVideo: true, hasAudio: true, durationMs: 1000 },
+            silent: { hasVideo: true, hasAudio: false, durationMs: 1000 },
+            voice: { hasAudio: true, hasVideo: false, durationMs: 2_000 },
+        })).not.toThrow();
+        const stretched = structuredClone(looped);
+        stretched.audio![0].loop = false;
+        expect(() => applySourceFacts(stretched, {
+            tone: { hasVideo: true, hasAudio: true, durationMs: 1000 },
+            silent: { hasVideo: true, hasAudio: false, durationMs: 1000 },
+            voice: { hasAudio: true, hasVideo: false, durationMs: 2_000 },
+        })).toThrow("素材时长不足");
+    });
 });

@@ -12,20 +12,30 @@ const (
 )
 
 const (
-	SchemaVersion        = 7
+	SchemaVersion        = 8
 	logoMaxBytes   int64 = 5 << 20
 	posterMaxBytes int64 = 10 << 20
 	videoMaxBytes  int64 = 256 << 20
 )
 
+// Pre-goodluck built-in appearance. Only a document that still matches these
+// values is migrated; any explicit customization keeps its own brand.
 const (
-	DefaultBrandName = "LuckyTV"
-	DefaultBrandSlug = "luckytv"
-	DefaultSkinID    = "classic"
-	DefaultLogoURL   = "/logo.svg"
+	legacyBrandName    = "LuckyTV"
+	legacyBrandSlug    = "luckytv"
+	legacySkinID       = "classic"
+	legacyHeroTitle    = "让一个故事，\n从文字走向银幕。"
+	legacySkinThemeIDs = "classic,studio-indigo,warm-persimmon,brand-violet"
+)
+
+const (
+	DefaultBrandName = "好运 TV"
+	DefaultBrandSlug = "goodluck"
+	DefaultSkinID    = "goodluck"
+	DefaultLogoURL   = "/goodluck-logo-light.svg"
 	DefaultVideoURL  = "https://boss-shjd.biliapi.net/updream/aniforge/video/video_bbcb00bd-650d-4249-9346-5cd21fd2484c_m1hc-u0-1pu13x-3v1s.mp4"
 	DefaultPosterURL = "https://i0.hdslb.com/bfs/aitool/aniforge/image/02933f26-5f1b-49ff-a811-b7f95ee5e5b8_m1hc-u0-sau.jpg"
-	DefaultHeroTitle = "让一个故事，\n从文字走向银幕。"
+	DefaultHeroTitle = "让灵感，走上好运的银幕。"
 )
 
 type Setting struct {

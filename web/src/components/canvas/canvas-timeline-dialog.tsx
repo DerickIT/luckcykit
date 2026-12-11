@@ -1,5 +1,5 @@
 import "./canvas-media-editors.css";
-import { App, Button, Dropdown, Input, InputNumber, Progress } from "antd";
+import { App, Button, Dropdown, Input, InputNumber, Popconfirm, Progress, Switch } from "antd";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { Tooltip } from "@/components/ui/base/tooltip";
 // 二期：多轨时间线编辑弹窗。
@@ -8,7 +8,7 @@ import { Tooltip } from "@/components/ui/base/tooltip";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MutableRefObject } from "react";
 
-import { Captions, Clapperboard, FolderOpen, Library, Lock, LockOpen, Maximize2, MoreHorizontal, Music2, Plus, Scissors, Trash2, Upload, Video, Wand2, ZoomIn, ZoomOut } from "lucide-react";
+import { Captions, Clapperboard, FolderOpen, Library, Lock, LockOpen, Maximize2, MoreHorizontal, Music2, Plus, Scissors, Trash2, Upload, Video, Volume2, VolumeX, Wand2, ZoomIn, ZoomOut } from "lucide-react";
 import { saveOwnedOrBrowserVideoBlob } from "@/services/desktop-media-save";
 
 import { CanvasTimelineRuler } from "./canvas-timeline-ruler";
@@ -16,9 +16,11 @@ import { CanvasTimelinePreview } from "./canvas-timeline-preview";
 import { canvasThemes } from "@/lib/canvas-theme";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 import { buildTimelineFromNodes, ensureTimelinePrimaryAudio, isNodeInTimeline, syncTimelineSubtitleClips } from "@/lib/timeline/timeline-build";
-import { canPlaceAt, clampClipDurationByNeighbors, findNearestAvailablePlacement, planClipMove } from "@/lib/timeline/timeline-placement";
+import { canPlaceAt, clampClipDurationByNeighbors, planClipMove } from "@/lib/timeline/timeline-placement";
+import { nextAudioTrack, planMediaInsertion } from "@/lib/timeline/timeline-insert";
+import { estimateNarrationSubtitleEntries } from "@/lib/timeline/narration-subtitles";
 import { computeSnap } from "@/lib/timeline/timeline-snap";
-import { DEFAULT_AUDIO_TRACK_ID, DEFAULT_VIDEO_TRACK_ID, normalizeTimelineProject } from "@/lib/timeline/timeline-tracks";
+import { normalizeTimelineProject } from "@/lib/timeline/timeline-tracks";
 import { formatTimelineTime, getTimelineTrackWidth, getFitTimelineZoom, zoomIn, zoomOut } from "@/lib/timeline/timeline-view";
 import { exportTimelineToMp4 } from "@/lib/timeline/timeline-export";
 import { getVisibleMediaClips, type TimelineRenderSource } from "@/lib/timeline/timeline-to-ffmpeg";
@@ -29,6 +31,8 @@ const MIN_CLIP_DURATION_MS = 100;
 const TRACK_ROW_HEIGHT = 52;
 const SNAP_THRESHOLD_PX = 8;
 const BASE_PX_PER_SECOND = 96;
+// 循环音频片段可以远长于源文件，上限与后端 MaxDurationMs 一致。
+const LOOP_CLIP_MAX_MS = 12 * 60 * 60 * 1_000;
 
 type CanvasTimelineDialogProps = {
     node: CanvasNodeData;
@@ -254,13 +258,14 @@ export function CanvasTimelineDialog({
         if (!clip) return;
         const rightEdgeMs = original.startMs + original.durationMs;
         // 向左延长最多到源文件起点：时间轴起点不能早于 original.start - sourceStart。
-        const minStartMs = clip.sourceStartMs === undefined ? 0 : Math.max(0, original.startMs - original.sourceStartMs);
+        // 循环片段整源重复，源内起点恒为 0，因此可以一路裁到时间线 0。
+        const minStartMs = clip.loop || clip.sourceStartMs === undefined ? 0 : Math.max(0, original.startMs - original.sourceStartMs);
         const newStartMs = Math.max(minStartMs, Math.min(rightEdgeMs - MIN_CLIP_DURATION_MS, original.startMs + deltaMs));
         const newDurationMs = rightEdgeMs - newStartMs;
         // 源内裁剪：sourceStart 必须落在 [0, sourceDuration - newDuration]，右缘不越源。
         const sourceDurationMs = clip.sourceDurationMs;
-        let sourceStartMs = original.sourceStartMs + (newStartMs - original.startMs);
-        if (sourceDurationMs !== undefined) {
+        let sourceStartMs = clip.loop ? 0 : original.sourceStartMs + (newStartMs - original.startMs);
+        if (!clip.loop && sourceDurationMs !== undefined) {
             sourceStartMs = Math.max(0, Math.min(Math.max(0, sourceDurationMs - newDurationMs), sourceStartMs));
         }
         const collision = canPlaceAt({
@@ -274,14 +279,14 @@ export function CanvasTimelineDialog({
         updateClip(clipId, {
             startMs: Math.round(newStartMs),
             durationMs: Math.round(newDurationMs),
-            ...(clip.sourceStartMs !== undefined ? { sourceStartMs: Math.round(sourceStartMs) } : {}),
+            ...(clip.loop || clip.sourceStartMs !== undefined ? { sourceStartMs: Math.round(sourceStartMs) } : {}),
         });
     };
 
     const trimClipEnd = (clipId: string, deltaMs: number, original: { startMs: number; durationMs: number }) => {
         const clip = draft.clips.find((item) => item.id === clipId);
         if (!clip) return;
-        const maxDurationMs = clip.sourceDurationMs !== undefined && clip.sourceStartMs !== undefined ? Math.max(0, clip.sourceDurationMs - clip.sourceStartMs) : undefined;
+        const maxDurationMs = clip.loop || clip.sourceDurationMs === undefined || clip.sourceStartMs === undefined ? undefined : Math.max(0, clip.sourceDurationMs - clip.sourceStartMs);
         const maxDuration = clampClipDurationByNeighbors({
             clipId,
             startMs: original.startMs,
@@ -367,39 +372,112 @@ export function CanvasTimelineDialog({
         if (selectedClipId === clipId) setSelectedClipId(null);
     };
 
+    // 旁白文稿存在音频节点 metadata 上：优先用最终提交的 prompt，其次退回编辑器原始文本。
+    const narrationTextForClip = (clip: TimelineClip) => {
+        const node = nodes.find((item) => item.id === clip.nodeId);
+        return (node?.metadata?.prompt || node?.metadata?.composerContent || "").trim();
+    };
+
+    // 按文稿估算字幕时间轴：句号/换行切句，按字数与句末停顿分配片段时长。
+    // 供应商不返回句子级时间戳，所以这是估算，可在字幕片段上逐条微调。
+    const generateNarrationSubtitles = (clip: TimelineClip) => {
+        const text = narrationTextForClip(clip);
+        if (!text) {
+            message.warning("该音频没有文稿文本，无法生成字幕");
+            return;
+        }
+        const entries = estimateNarrationSubtitleEntries(text, clip.durationMs);
+        if (!entries.length) {
+            message.warning("文稿为空或音频时长不足，无法生成字幕");
+            return;
+        }
+        const subtitleTrackId = draft.tracks.find((track) => track.kind === "subtitle")?.id;
+        if (!subtitleTrackId) {
+            message.warning("缺少字幕轨，无法生成字幕");
+            return;
+        }
+        const baseMs = clip.startMs;
+        const clips: TimelineClip[] = entries.map((entry) => ({
+            id: `clip-${clip.nodeId}-sub-${entry.index}`,
+            kind: "subtitle",
+            nodeId: clip.nodeId,
+            trackId: subtitleTrackId,
+            startMs: baseMs + entry.startMs,
+            durationMs: Math.max(MIN_CLIP_DURATION_MS, entry.endMs - entry.startMs),
+            title: entry.text,
+            sourceStartMs: entry.startMs,
+            sourceDurationMs: entry.endMs - entry.startMs,
+            subtitleEntryIndex: entry.index,
+            text: entry.text,
+        }));
+        applyDraft((current) => ({
+            ...current,
+            clips: [...current.clips.filter((item) => !(item.kind === "subtitle" && item.nodeId === clip.nodeId)), ...clips],
+        }));
+        // 同时写入节点字幕：保存时的“节点字幕已清空则剔除草稿字幕”校准不能把这些新字幕当成残留。
+        onSaveSubtitles(clip.nodeId, entries);
+        setSelectedClipId(clips[0].id);
+        message.success(`已按旁白时长估算 ${clips.length} 条字幕，时间点为估算值，可拖动或精确修改`);
+    };
+
+    // 循环补齐：开启后整源重复，源内起点固定 0；关闭时把超长片段收回源可用长度。
+    const setAudioClipLoop = (clip: TimelineClip, loop: boolean) => {
+        if (loop) {
+            updateClip(clip.id, { loop: true, sourceStartMs: 0 });
+            return;
+        }
+        const limit = clip.sourceDurationMs !== undefined ? Math.max(MIN_CLIP_DURATION_MS, clip.sourceDurationMs) : clip.durationMs;
+        if (clip.durationMs > limit) message.info("已关闭循环，片段时长收回源文件长度");
+        updateClip(clip.id, { loop: false, sourceStartMs: 0, durationMs: Math.min(clip.durationMs, limit) });
+    };
+
     const addNodeToTimeline = (targetNode: CanvasNodeData) => {
         const kind = targetNode.type === "video" ? "video" : targetNode.type === "audio" ? "audio" : null;
         if (!kind) return;
-        const trackId = draft.tracks.find((track) => track.kind === kind)?.id ?? (kind === "video" ? DEFAULT_VIDEO_TRACK_ID : DEFAULT_AUDIO_TRACK_ID);
-        const targetTrack = draft.tracks.find((track) => track.id === trackId);
-        if (!targetTrack || targetTrack.locked) {
-            message.warning(kind === "video" ? "视频轨已锁定或不存在" : "音频轨已锁定或不存在");
+        const durationMs = targetNode.metadata?.durationMs && targetNode.metadata.durationMs > 0 ? Math.round(targetNode.metadata.durationMs) : 4_000;
+        // 音频在播放头处没有空位时新建音频轨（旁白 + 背景音乐同时发声由后端混音保证），
+        // 视频画面仍落回目标轨的最近空位，避免导出时画面重叠。
+        const plan = planMediaInsertion({ kind, targetStartMs: playheadMs, durationMs, clips: draft.clips, tracks: draft.tracks });
+        if (!plan) {
+            message.warning(kind === "video" ? "视频轨已锁定或不存在" : "没有可用的音频轨（已锁定或已达上限）");
             return;
         }
-        const durationMs = targetNode.metadata?.durationMs && targetNode.metadata.durationMs > 0 ? Math.round(targetNode.metadata.durationMs) : 4_000;
-        const placement = findNearestAvailablePlacement({
-            targetStartMs: playheadMs,
-            durationMs,
-            trackId,
-            clips: draft.clips,
-        });
-        // 找不到可用空隙时（目标位置冲突且无足够间隙）回退到轨道末尾追加，避免片段重叠破坏后续放置/导出。
-        const startMs = placement.fits ? placement.startMs : draft.clips.filter((item) => item.trackId === trackId).reduce((max, item) => Math.max(max, item.startMs + item.durationMs), 0);
         const clip: TimelineClip = {
             id: `clip-${targetNode.id}-${Date.now()}`,
             kind,
             nodeId: targetNode.id,
-            trackId,
-            startMs,
+            trackId: plan.trackId,
+            startMs: plan.startMs,
             durationMs,
             title: targetNode.title || (kind === "video" ? "视频片段" : "音频片段"),
             sourceStartMs: 0,
             sourceDurationMs: durationMs,
             ...(kind === "audio" ? { volume: 1, fadeInMs: 0, fadeOutMs: 0 } : {}),
         };
-        applyDraft((current) => ({ ...current, clips: [...current.clips, clip] }));
+        applyDraft((current) => ({
+            ...current,
+            tracks: plan.createdTrack ? [...current.tracks, plan.createdTrack] : current.tracks,
+            clips: [...current.clips, clip],
+        }));
         setSelectedClipId(clip.id);
-        message.success(`已添加「${clip.title}」到时间线`);
+        message.success(plan.createdTrack ? `已添加「${clip.title}」到新音轨「${plan.createdTrack.label}」` : `已添加「${clip.title}」到时间线`);
+    };
+
+    const addAudioTrack = () => {
+        const track = nextAudioTrack(draft);
+        if (!track) {
+            message.warning("音频轨已达上限，可先删除空音轨");
+            return;
+        }
+        applyDraft((current) => (current.tracks.some((item) => item.id === track.id) ? current : { ...current, tracks: [...current.tracks, track] }));
+        message.success(`已新增「${track.label}」`);
+    };
+
+    const toggleTrackMuted = (trackId: string) => {
+        applyDraft((current) => ({
+            ...current,
+            tracks: current.tracks.map((track) => (track.id === trackId ? { ...track, muted: !track.muted } : track)),
+        }));
     };
 
     // 把“添加节点”能力暴露给页面层（素材库/本地上传创建节点后回填到草稿）。
@@ -418,25 +496,18 @@ export function CanvasTimelineDialog({
             message.info("图片/文本素材暂不支持直接入轨，请先在画布中添加节点");
             return;
         }
-        const trackId = draft.tracks.find((track) => track.kind === kind)?.id ?? (kind === "video" ? DEFAULT_VIDEO_TRACK_ID : DEFAULT_AUDIO_TRACK_ID);
-        const targetTrack = draft.tracks.find((track) => track.id === trackId);
-        if (!targetTrack || targetTrack.locked) {
-            message.warning(kind === "video" ? "视频轨已锁定或不存在" : "音频轨已锁定或不存在");
+        const durationMs = media.durationMs && media.durationMs > 0 ? Math.round(media.durationMs) : 4_000;
+        const plan = planMediaInsertion({ kind, targetStartMs: playheadMs, durationMs, clips: draft.clips, tracks: draft.tracks });
+        if (!plan) {
+            message.warning(kind === "video" ? "视频轨已锁定或不存在" : "没有可用的音频轨（已锁定或已达上限）");
             return;
         }
-        const durationMs = media.durationMs && media.durationMs > 0 ? Math.round(media.durationMs) : 4_000;
-        const placement = findNearestAvailablePlacement({
-            targetStartMs: playheadMs,
-            durationMs,
-            trackId,
-            clips: draft.clips,
-        });
         const clip: TimelineClip = {
             id: `clip-media-${media.id}-${Date.now()}`,
             kind,
             nodeId: `timeline-media-${media.id}-${Date.now()}`,
-            trackId,
-            startMs: placement.startMs,
+            trackId: plan.trackId,
+            startMs: plan.startMs,
             durationMs,
             title: media.title || (kind === "video" ? "视频片段" : "音频片段"),
             sourceStartMs: 0,
@@ -444,9 +515,13 @@ export function CanvasTimelineDialog({
             directMedia: media,
             ...(kind === "audio" ? { volume: 1, fadeInMs: 0, fadeOutMs: 0 } : {}),
         };
-        applyDraft((current) => ({ ...current, clips: [...current.clips, clip] }));
+        applyDraft((current) => ({
+            ...current,
+            tracks: plan.createdTrack ? [...current.tracks, plan.createdTrack] : current.tracks,
+            clips: [...current.clips, clip],
+        }));
         setSelectedClipId(clip.id);
-        message.success(`已添加「${clip.title}」到时间线`);
+        message.success(plan.createdTrack ? `已添加「${clip.title}」到新音轨「${plan.createdTrack.label}」` : `已添加「${clip.title}」到时间线`);
     };
 
     // 把“直连媒体入轨”能力暴露给页面层（时间线作用域插入不重复落画布）。
@@ -476,12 +551,12 @@ export function CanvasTimelineDialog({
             id: `${clip.id}-right-${Date.now()}`,
             startMs: playheadMs,
             durationMs: Math.round(clip.durationMs - cutMs),
-            sourceStartMs: (clip.sourceStartMs || 0) + Math.round(cutMs),
-            sourceDurationMs: clip.sourceDurationMs !== undefined ? Math.max(0, Math.round(clip.sourceDurationMs - cutMs)) : Math.round(clip.durationMs - cutMs),
+            sourceStartMs: clip.loop ? 0 : (clip.sourceStartMs || 0) + Math.round(cutMs),
+            sourceDurationMs: clip.loop || clip.sourceDurationMs === undefined ? clip.sourceDurationMs : Math.max(0, Math.round(clip.sourceDurationMs - cutMs)),
         };
         applyDraft((current) => ({ ...current, clips: [...current.clips.filter((item) => item.id !== clip.id), left, right] }));
         setSelectedClipId(left.id);
-        message.success("已在播放头处分割片段");
+        message.success(clip.loop ? "已在播放头处分割片段；循环音频两段都从源开头重复播放" : "已在播放头处分割片段");
     };
 
     const handleLocalUpload = async (files: FileList | null) => {
@@ -614,8 +689,10 @@ export function CanvasTimelineDialog({
     const selectedMediaRightEdgeMs = selectedMediaClip ? selectedMediaClip.startMs + selectedMediaClip.durationMs : 0;
     const selectedMediaMinStartMs = selectedMediaClip ? (selectedMediaClip.sourceStartMs ? Math.max(0, selectedMediaClip.startMs - selectedMediaClip.sourceStartMs) : 0) : 0;
     const selectedMediaMaxStartMs = selectedMediaClip ? Math.max(selectedMediaMinStartMs, selectedMediaRightEdgeMs - MIN_CLIP_DURATION_MS) : 0;
+    const selectedMediaHasSubtitles = selectedMediaClip ? draft.clips.some((clip) => clip.kind === "subtitle" && clip.nodeId === selectedMediaClip.nodeId) : false;
+    const selectedMediaNarrationText = selectedMediaClip && selectedMediaClip.kind === "audio" ? narrationTextForClip(selectedMediaClip) : "";
     const selectedMediaSourceDurationMs = selectedMediaClip?.sourceDurationMs;
-    const selectedMediaMaxDurationMs = selectedMediaSourceDurationMs !== undefined ? Math.max(MIN_CLIP_DURATION_MS, selectedMediaSourceDurationMs) : 3_600_000;
+    const selectedMediaMaxDurationMs = selectedMediaClip?.loop ? LOOP_CLIP_MAX_MS : selectedMediaSourceDurationMs !== undefined ? Math.max(MIN_CLIP_DURATION_MS, selectedMediaSourceDurationMs) : 3_600_000;
     const selectedMediaMaxSourceStartMs = selectedMediaSourceDurationMs !== undefined ? Math.max(0, selectedMediaSourceDurationMs - (selectedMediaClip?.durationMs || 0)) : 3_600_000;
     const hasVideoClips = draft.clips.some((clip) => clip.kind === "video");
 
@@ -623,10 +700,8 @@ export function CanvasTimelineDialog({
     // source 传保存时校准后的时间线（normalized）：节点字幕已清空时直接回写空数组，
     // 避免草稿残留的旧字幕片段把节点上已清空的字幕重新写回。
     const buildSubtitleEntriesForNode = (subNodeId: string, source: TimelineProject = draft): SrtEntry[] => {
-        const currentNode = nodes.find((item) => item.id === subNodeId);
-        if ((currentNode?.metadata?.subtitleEntries?.length ?? 0) === 0) return [];
-        const videoClip = source.clips.find((clip) => clip.nodeId === subNodeId && clip.kind === "video");
-        const baseMs = videoClip?.startMs ?? 0;
+        const anchorClip = source.clips.find((clip) => clip.nodeId === subNodeId && (clip.kind === "video" || clip.kind === "audio"));
+        const baseMs = anchorClip?.startMs ?? 0;
         return source.clips
             .filter((clip) => clip.nodeId === subNodeId && clip.kind === "subtitle" && Boolean(clip.text))
             .sort((a, b) => a.startMs - b.startMs)
@@ -854,7 +929,20 @@ export function CanvasTimelineDialog({
 
                 <div className="timeline-editor-tracks flex min-h-0 flex-1">
                     <div className="flex w-44 shrink-0 flex-col border-r" style={{ borderColor: theme.toolbar.border, background: theme.toolbar.panel }}>
-                        <div className="shrink-0 border-b" style={{ height: 32, borderColor: theme.toolbar.border }} />
+                        <div className="flex shrink-0 items-center justify-between border-b px-3" style={{ height: 32, borderColor: theme.toolbar.border }}>
+                            <span className="text-xs opacity-60">轨道</span>
+                            <button
+                                type="button"
+                                aria-label="新增音频轨"
+                                title="新增音频轨（用于背景音乐与旁白分轨叠加）"
+                                onClick={addAudioTrack}
+                                className="flex items-center gap-0.5 rounded px-1 py-0.5 text-xs"
+                                style={{ color: theme.accent.primary }}
+                            >
+                                <Plus className="size-3" />
+                                音频轨
+                            </button>
+                        </div>
                         {draft.tracks
                             .slice()
                             .sort((a, b) => a.order - b.order)
@@ -864,6 +952,19 @@ export function CanvasTimelineDialog({
                                         {track.kind === "video" ? "V" : track.kind === "audio" ? "A" : "S"}
                                     </span>
                                     <span className="min-w-0 flex-1 truncate text-xs">{track.label}</span>
+                                    {track.kind === "audio" ? (
+                                        <button
+                                            type="button"
+                                            aria-label={track.muted ? `取消静音「${track.label}」` : `静音「${track.label}」`}
+                                            aria-pressed={track.muted === true}
+                                            title={track.muted ? "取消静音" : "静音该音轨（导出与预览同时生效）"}
+                                            onClick={() => toggleTrackMuted(track.id)}
+                                            className="grid size-5 shrink-0 place-items-center rounded"
+                                            style={{ color: track.muted ? theme.accent.primary : theme.node.muted }}
+                                        >
+                                            {track.muted ? <VolumeX className="size-3" /> : <Volume2 className="size-3" />}
+                                        </button>
+                                    ) : null}
                                     {track.locked ? <Lock className="size-3 opacity-40" /> : <LockOpen className="size-3 opacity-40" />}
                                 </div>
                             ))}
@@ -944,6 +1045,25 @@ export function CanvasTimelineDialog({
                                 片段编辑
                             </span>
                             <span className="min-w-0 flex-1 truncate opacity-45">{selectedMediaClip.title || trackLabel(selectedMediaClip.trackId)}</span>
+                            {selectedMediaClip.kind === "audio" ? (
+                                selectedMediaHasSubtitles ? (
+                                    <Popconfirm
+                                        title="重建估算字幕？"
+                                        description="按文稿时长重新估算，并覆盖该音频现有字幕。"
+                                        okText="重建"
+                                        cancelText="取消"
+                                        onConfirm={() => generateNarrationSubtitles(selectedMediaClip)}
+                                    >
+                                        <Button size="small" icon={<Captions className="size-3.5" />} disabled={!selectedMediaNarrationText} title={selectedMediaNarrationText ? undefined : "该音频没有文稿文本"}>
+                                            重建字幕
+                                        </Button>
+                                    </Popconfirm>
+                                ) : (
+                                    <Button size="small" icon={<Captions className="size-3.5" />} disabled={!selectedMediaNarrationText} title={selectedMediaNarrationText ? "按文稿时长估算字幕时间" : "该音频没有文稿文本"} onClick={() => generateNarrationSubtitles(selectedMediaClip)}>
+                                        生成字幕
+                                    </Button>
+                                )
+                            ) : null}
                             <Button size="small" icon={<Scissors className="size-3.5" />} onClick={splitClipAtPlayhead}>
                                 在播放头分割
                             </Button>
@@ -970,19 +1090,61 @@ export function CanvasTimelineDialog({
                                 onChange={(value) => updateSelectedMediaNumbers({ durationMs: Math.max(MIN_CLIP_DURATION_MS, Math.min(selectedMediaMaxDurationMs, value ?? selectedMediaClip.durationMs)) })}
                             />
                             <span className="opacity-50">源内起点</span>
-                            <InputNumber
-                                size="small"
-                                min={0}
-                                max={selectedMediaMaxSourceStartMs}
-                                step={100}
-                                className="w-28"
-                                value={selectedMediaClip.sourceStartMs ?? 0}
-                                onChange={(value) => updateSelectedMediaNumbers({ sourceStartMs: Math.max(0, Math.min(selectedMediaMaxSourceStartMs, value ?? (selectedMediaClip.sourceStartMs || 0))) })}
-                            />
+                            {selectedMediaClip.loop ? (
+                                <span className="tabular-nums opacity-70">0（循环整源）</span>
+                            ) : (
+                                <InputNumber
+                                    size="small"
+                                    min={0}
+                                    max={selectedMediaMaxSourceStartMs}
+                                    step={100}
+                                    className="w-28"
+                                    value={selectedMediaClip.sourceStartMs ?? 0}
+                                    onChange={(value) => updateSelectedMediaNumbers({ sourceStartMs: Math.max(0, Math.min(selectedMediaMaxSourceStartMs, value ?? (selectedMediaClip.sourceStartMs || 0))) })}
+                                />
+                            )}
                             <span className="opacity-50">源内结束</span>
                             <span className="tabular-nums" style={{ color: theme.accent.primary }}>
-                                {formatTimelineTime((selectedMediaClip.sourceStartMs || 0) + selectedMediaClip.durationMs)}
+                                {selectedMediaClip.loop ? "循环至片段结束" : formatTimelineTime((selectedMediaClip.sourceStartMs || 0) + selectedMediaClip.durationMs)}
                             </span>
+                            {selectedMediaClip.kind === "audio" ? (
+                                <>
+                                    <span className="opacity-50">音量</span>
+                                    <InputNumber
+                                        size="small"
+                                        min={0}
+                                        max={100}
+                                        step={5}
+                                        className="w-20"
+                                        value={Math.round((selectedMediaClip.volume ?? 1) * 100)}
+                                        onChange={(value) => updateSelectedMediaNumbers({ volume: Math.max(0, Math.min(1, (value ?? 100) / 100)) })}
+                                    />
+                                    <span className="opacity-40">%</span>
+                                    <span className="opacity-50">循环</span>
+                                    <Switch size="small" checked={selectedMediaClip.loop === true} aria-label="循环补齐音频" onChange={(checked) => setAudioClipLoop(selectedMediaClip, checked)} />
+                                    <span className="opacity-50">淡入</span>
+                                    <InputNumber
+                                        size="small"
+                                        min={0}
+                                        max={selectedMediaClip.durationMs}
+                                        step={100}
+                                        className="w-24"
+                                        value={Math.round(selectedMediaClip.fadeInMs ?? 0)}
+                                        onChange={(value) => updateSelectedMediaNumbers({ fadeInMs: Math.max(0, Math.min(selectedMediaClip.durationMs, value ?? 0)) })}
+                                    />
+                                    <span className="opacity-50">淡出</span>
+                                    <InputNumber
+                                        size="small"
+                                        min={0}
+                                        max={selectedMediaClip.durationMs}
+                                        step={100}
+                                        className="w-24"
+                                        value={Math.round(selectedMediaClip.fadeOutMs ?? 0)}
+                                        onChange={(value) => updateSelectedMediaNumbers({ fadeOutMs: Math.max(0, Math.min(selectedMediaClip.durationMs, value ?? 0)) })}
+                                    />
+                                    <span className="opacity-40">毫秒</span>
+                                </>
+                            ) : null}
                             <span className="ml-auto hidden opacity-45 sm:inline">数值微调精确裁剪，播放头处可分割；拖拽手柄快速裁剪</span>
                         </div>
                     </div>

@@ -181,11 +181,27 @@ if ($Desktop) { $launchToken = New-HexToken }
 # 显式把本机前端 origin 加入 allowlist；正式包仍靠 wails.localhost + 桌面令牌。
 $env:LUCKYTV_ALLOWED_ORIGINS = (@(
     "http://127.0.0.1:$WebPort",
-    "http://localhost:$WebPort"
+    "http://localhost:$WebPort",
+    "http://wails.localhost",
+    "https://wails.localhost"
 ) -join ",")
+# 开发态桌面的窗口来源是 wails.localhost；CORS 只认 CANVAS_CORS_ORIGINS，
+# 少了这两项会在进入鉴权前就被“不允许的跨域来源”挡掉。保留用户已有的配置。
+$corsOrigins = @("http://wails.localhost", "https://wails.localhost")
+if ($env:CANVAS_CORS_ORIGINS) { $corsOrigins += ($env:CANVAS_CORS_ORIGINS -split ",") }
+$env:CANVAS_CORS_ORIGINS = (($corsOrigins | Where-Object { $_ } | ForEach-Object { $_.Trim() }) -join ",")
+# 同一枚启动令牌同时交给后端与桌面壳：后端据此把带令牌的请求当成受信任桌面 UI，
+# 不再要求 wails.localhost 恰好命中同源 allowlist。
+if ($launchToken) { $env:CANVAS_DESKTOP_LAUNCH_TOKEN = $launchToken }
+Write-Host ("    助手来源：{0}；CORS：{1}；桌面令牌：{2}" -f $env:LUCKYTV_ALLOWED_ORIGINS, $env:CANVAS_CORS_ORIGINS, $(if ($launchToken) { "已注入（同一枚交给后端与窗口）" } else { "未注入（仅 -Desktop 需要）" })) -ForegroundColor DarkGray
 
 try {
-    if (-not $NoBackend) {
+    if ($Desktop) {
+        # 桌面客户端自带内嵌后端并会占用 CANVAS_DESKTOP_BACKEND_ADDR（默认就是 $BackendPort）。
+        # 再单独起一个 go run ./cmd/server 会与它抢同一个端口：谁先绑定谁存活，
+        # 另一个静默退出，界面就可能连到「宿主不是我拉起的」那个后端，显示“助手没有启动成功”。
+        Write-Step "桌面内嵌后端将监听 127.0.0.1:$BackendPort（跳过独立后端进程）"
+    } elseif (-not $NoBackend) {
         Write-Step "启动后端 (127.0.0.1:$BackendPort)"
         $env:CANVAS_BACKEND_DATA_DIR = $dataDirFull
         $env:CANVAS_BACKEND_ADDR = "127.0.0.1:$BackendPort"

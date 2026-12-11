@@ -58,6 +58,8 @@ func runProcessFixture(mode string) int {
 }
 
 func runHTTPFixture() int {
+	// 每个平台都写一行启动输出：本地日志用例据此判断子进程输出已落盘。
+	fmt.Fprintln(os.Stderr, "fixture http host starting")
 	nonce := os.Getenv("LUCKYTV_AGENT_INSTANCE_NONCE")
 	if dataDir := os.Getenv("LUCKYTV_AGENT_DATA_DIR"); dataDir != "" {
 		_ = os.WriteFile(filepath.Join(dataDir, "child-env.txt"), []byte(strings.Join(os.Environ(), "\n")), 0o600)
@@ -164,6 +166,12 @@ func waitForStopSignal() {
 
 func fixtureHost(t *testing.T, mode string) *Host {
 	t.Helper()
+	host, _ := fixtureHostAt(t, mode)
+	return host
+}
+
+func fixtureHostAt(t *testing.T, mode string) (*Host, string) {
+	t.Helper()
 	dataDir := t.TempDir()
 	config := HostConfig{HostCommand: os.Args[0], HostArgs: []string{}}
 	encoded, err := json.Marshal(config)
@@ -181,7 +189,7 @@ func fixtureHost(t *testing.T, mode string) *Host {
 		},
 	})
 	t.Cleanup(func() { _ = host.Stop() })
-	return host
+	return host, dataDir
 }
 
 func waitUntil(timeout time.Duration, ok func() bool) bool {
@@ -579,5 +587,27 @@ func TestOwnedHealthJSONOmitsNonce(t *testing.T) {
 	}
 	if health.Instance == nonce {
 		t.Fatal("公开 instance 字段必须是证明而不是 nonce")
+	}
+}
+
+// 桌面形态没有控制台：宿主自己的输出必须落到数据目录，用户才能自查“助手为什么不可用”。
+func TestHostWritesChildOutputToLocalLog(t *testing.T) {
+	host, dataDir := fixtureHostAt(t, "http")
+	if err := host.Launch(fixtureProvider(), "http://127.0.0.1:18090/api", ""); err != nil {
+		t.Fatal(err)
+	}
+	logPath := filepath.Join(dataDir, "logs", "agent-host.log")
+	readLog := func() string {
+		raw, err := os.ReadFile(logPath)
+		if err != nil {
+			return ""
+		}
+		return string(raw)
+	}
+	if !waitUntil(5*time.Second, func() bool { return strings.Contains(readLog(), "agent-host 启动") }) {
+		t.Fatalf("宿主启动记录未写入本地日志：%q", readLog())
+	}
+	if !waitUntil(5*time.Second, func() bool { return strings.Contains(readLog(), "fixture http host starting") }) {
+		t.Fatalf("子进程输出未写入本地日志：%q", readLog())
 	}
 }

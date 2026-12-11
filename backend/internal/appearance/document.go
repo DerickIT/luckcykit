@@ -21,11 +21,97 @@ func (s *Service) read() (*model.SystemSetting, Setting, error) {
 	if err != nil {
 		return nil, Setting{}, err
 	}
-	value := DefaultSetting()
-	if strings.TrimSpace(setting.ValueJSON) == "" || json.Unmarshal([]byte(setting.ValueJSON), &value) != nil {
+	if strings.TrimSpace(setting.ValueJSON) == "" {
 		return nil, Setting{}, errors.New("外观配置格式无效")
 	}
-	return setting, normalizeDocument(value), nil
+	value, err := decodeSetting(setting.ValueJSON)
+	if err != nil {
+		return nil, Setting{}, errors.New("外观配置格式无效")
+	}
+	return setting, value, nil
+}
+
+func decodeSetting(raw string) (Setting, error) {
+	value := DefaultSetting()
+	if err := json.Unmarshal([]byte(raw), &value); err != nil {
+		return Setting{}, err
+	}
+	var probe legacyAppearanceProbe
+	// Probe failures leave the stored document untouched; the value decode above
+	// already rejected anything unreadable.
+	_ = json.Unmarshal([]byte(raw), &probe)
+	if probe.isLegacyBuiltInAppearance() {
+		value = DefaultSetting()
+	}
+	return normalizeDocument(value), nil
+}
+
+// legacyAppearanceProbe records which fields the stored document actually set,
+// so a missing field can be told apart from one holding the new default.
+type legacyAppearanceProbe struct {
+	BrandName                 *string                `json:"brandName"`
+	BrandSlug                 *string                `json:"brandSlug"`
+	AuthHeroTitle             *string                `json:"authHeroTitle"`
+	AuthHeroDescription       *string                `json:"authHeroDescription"`
+	LogoResourceID            *string                `json:"logoResourceId"`
+	DarkLogoResourceID        *string                `json:"darkLogoResourceId"`
+	LogoFrameEnabled          *bool                  `json:"logoFrameEnabled"`
+	AuthVideoResourceID       *string                `json:"authVideoResourceId"`
+	AuthVideoPosterResourceID *string                `json:"authVideoPosterResourceId"`
+	AuthVideoAutoplay         *bool                  `json:"authVideoAutoplay"`
+	SkinID                    *string                `json:"skinId"`
+	SkinThemes                *[]AppearanceSkinTheme `json:"skinThemes"`
+	SEOTitle                  *string                `json:"seoTitle"`
+	SEODescription            *string                `json:"seoDescription"`
+	SEOKeywords               *string                `json:"seoKeywords"`
+	FooterCopyright           *string                `json:"footerCopyright"`
+	ICPFilingEnabled          *bool                  `json:"icpFilingEnabled"`
+	ICPFilingNumber           *string                `json:"icpFilingNumber"`
+}
+
+func (p legacyAppearanceProbe) isLegacyBuiltInAppearance() bool {
+	return legacyValue(p.BrandName, legacyBrandName) &&
+		legacyValue(p.BrandSlug, legacyBrandSlug) &&
+		legacyValue(p.AuthHeroTitle, legacyHeroTitle) &&
+		legacyValue(p.AuthHeroDescription, "") &&
+		legacyValue(p.LogoResourceID, "") &&
+		legacyValue(p.DarkLogoResourceID, "") &&
+		legacyValue(p.AuthVideoResourceID, "") &&
+		legacyValue(p.AuthVideoPosterResourceID, "") &&
+		(p.LogoFrameEnabled == nil || *p.LogoFrameEnabled) &&
+		(p.AuthVideoAutoplay == nil || *p.AuthVideoAutoplay) &&
+		legacyValue(p.SkinID, legacySkinID) &&
+		p.legacySkinThemes() &&
+		legacyValue(p.SEOTitle, legacyBrandName) &&
+		legacyValue(p.SEODescription, "") &&
+		legacyValue(p.SEOKeywords, "") &&
+		legacyValue(p.FooterCopyright, "") &&
+		(p.ICPFilingEnabled == nil || !*p.ICPFilingEnabled) &&
+		legacyValue(p.ICPFilingNumber, "")
+}
+
+func (p legacyAppearanceProbe) legacySkinThemes() bool {
+	if p.SkinThemes == nil {
+		return true
+	}
+	themes := *p.SkinThemes
+	expected := strings.Split(legacySkinThemeIDs, ",")
+	if len(themes) != len(expected) {
+		return false
+	}
+	for index, theme := range themes {
+		if strings.TrimSpace(strings.ToLower(theme.ID)) != expected[index] {
+			return false
+		}
+	}
+	return true
+}
+
+func legacyValue(value *string, allowed string) bool {
+	if value == nil {
+		return true
+	}
+	return strings.TrimSpace(*value) == allowed
 }
 
 func normalizeDocument(value Setting) Setting {

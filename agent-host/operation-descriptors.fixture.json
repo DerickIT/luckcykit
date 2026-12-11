@@ -1521,6 +1521,10 @@
                     ],
                     "type": "string"
                   },
+                  "loop": {
+                    "description": "仅音频：整源重复补齐片段时长，源内起点按 0 处理",
+                    "type": "boolean"
+                  },
                   "nodeId": {
                     "type": "string"
                   },
@@ -1739,6 +1743,10 @@
                       "subtitle"
                     ],
                     "type": "string"
+                  },
+                  "loop": {
+                    "description": "仅音频：整源重复补齐片段时长，源内起点按 0 处理",
+                    "type": "boolean"
                   },
                   "nodeId": {
                     "type": "string"

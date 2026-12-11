@@ -2,26 +2,28 @@ import { create } from "zustand";
 
 import { resolveEmbeddedAssetUrl } from "@/lib/embedded-runtime";
 import type { PublicAppearance } from "@/services/api/appearance";
-import { applySkinTheme, DEFAULT_CLASSIC_SKIN, normalizeSkinDefinition } from "@/lib/skin-themes";
+import { applySkinTheme, DEFAULT_GOODLUCK_SKIN, normalizeSkinDefinition } from "@/lib/skin-themes";
+
+export const GOODLUCK_MARK_URL = "/goodluck-mark.svg";
 
 export const DEFAULT_PUBLIC_APPEARANCE: PublicAppearance = {
-    schemaVersion: 7,
-    brandName: "LuckyTV",
-    brandSlug: "luckytv",
-    authHeroTitle: "让一个故事，\n从文字走向银幕。",
-    authHeroDescription: "",
-    logoUrl: "/lucky-logo.png",
-    darkLogoUrl: "/lucky-logo.png",
-    logoFrameEnabled: false,
+    schemaVersion: 8,
+    brandName: "好运 TV",
+    brandSlug: "goodluck",
+    authHeroTitle: "让灵感，走上好运的银幕。",
+    authHeroDescription: "好运 TV，本地优先的 AI 影视与短剧创作工作台。",
+    logoUrl: "/goodluck-logo-light.svg",
+    darkLogoUrl: "/goodluck-logo-dark.svg",
+    logoFrameEnabled: true,
     authVideoUrl: "https://boss-shjd.biliapi.net/updream/aniforge/video/video_bbcb00bd-650d-4249-9346-5cd21fd2484c_m1hc-u0-1pu13x-3v1s.mp4",
     authVideoPosterUrl: "https://i0.hdslb.com/bfs/aitool/aniforge/image/02933f26-5f1b-49ff-a811-b7f95ee5e5b8_m1hc-u0-sau.jpg",
     authVideoAutoplay: true,
-    skinId: "classic",
-    activeSkin: DEFAULT_CLASSIC_SKIN,
-    seoTitle: "LuckyTV",
-    seoDescription: "LuckyTV，本地优先的开源 AI 视频创作工作台。",
+    skinId: "goodluck",
+    activeSkin: DEFAULT_GOODLUCK_SKIN,
+    seoTitle: "好运 TV",
+    seoDescription: "好运 TV，本地优先的 AI 影视与短剧创作工作台。",
     seoKeywords: "",
-    footerCopyright: `© ${new Date().getFullYear()} LuckyTV. Open source video studio.`,
+    footerCopyright: `© ${new Date().getFullYear()} 好运 TV. Local-first AI video studio.`,
     icpFilingEnabled: false,
     icpFilingNumber: "",
     logoConfigured: false,
@@ -63,19 +65,19 @@ export function normalizePublicAppearance(value?: Partial<PublicAppearance> | nu
     return {
         ...DEFAULT_PUBLIC_APPEARANCE,
         ...value,
-        schemaVersion: 7,
+        schemaVersion: 8,
         brandName: resolvedBrandName,
         brandSlug,
         authHeroTitle,
         authHeroDescription,
         logoUrl,
         darkLogoUrl,
-        logoFrameEnabled: customLogo ? value?.logoFrameEnabled !== false : DEFAULT_PUBLIC_APPEARANCE.logoFrameEnabled,
+        logoFrameEnabled: value?.logoFrameEnabled !== false,
         authVideoUrl: safeAppearanceURL(value?.authVideoUrl, DEFAULT_PUBLIC_APPEARANCE.authVideoUrl),
         authVideoPosterUrl: safeAppearanceURL(value?.authVideoPosterUrl, customVideo ? "" : DEFAULT_PUBLIC_APPEARANCE.authVideoPosterUrl),
         authVideoAutoplay: value?.authVideoAutoplay !== false,
-        skinId: normalizeSkinDefinition(value?.activeSkin).id,
-        activeSkin: normalizeSkinDefinition(value?.activeSkin),
+        skinId: normalizeSkinDefinition(value?.activeSkin, DEFAULT_GOODLUCK_SKIN).id,
+        activeSkin: normalizeSkinDefinition(value?.activeSkin, DEFAULT_GOODLUCK_SKIN),
         seoTitle,
         seoDescription,
         seoKeywords,
@@ -100,7 +102,8 @@ function normalizeAppearanceCopy(value: unknown, fallback: string, allowEmpty = 
 export function commitPublicAppearance(value?: Partial<PublicAppearance> | null) {
     const appearance = normalizePublicAppearance(value);
     useAppearanceStore.getState().setAppearance(appearance);
-    applySkinTheme(appearance.activeSkin, "dark");
+    const mode = typeof document !== "undefined" && document.documentElement.classList.contains("dark") ? "dark" : "light";
+    applySkinTheme(appearance.activeSkin, mode);
     applyAppearanceMetadata(appearance);
     return appearance;
 }
@@ -117,7 +120,7 @@ export function applyAppearanceMetadata(appearance: PublicAppearance, targetDocu
     setMeta(targetDocument, "name", "twitter:card", "summary");
     setMeta(targetDocument, "name", "twitter:title", appearance.seoTitle || appearance.brandName);
     setMeta(targetDocument, "name", "twitter:description", appearance.seoDescription);
-    const mode = "dark";
+    const mode = targetDocument.documentElement.classList.contains("dark") ? "dark" : "light";
     setMeta(targetDocument, "name", "theme-color", appearance.activeSkin.tokens[mode].canvas);
     let favicon = targetDocument.querySelector<HTMLLinkElement>('link[rel~="icon"]');
     if (!favicon) {
@@ -125,7 +128,7 @@ export function applyAppearanceMetadata(appearance: PublicAppearance, targetDocu
         favicon.rel = "icon";
         targetDocument.head.appendChild(favicon);
     }
-    favicon.href = appearanceLogoURL(appearance, "dark");
+    favicon.href = appearanceBrandMarkURL(appearance, mode);
 
     const location = targetDocument.defaultView?.location;
     if (location && (location.protocol === "http:" || location.protocol === "https:")) {
@@ -157,8 +160,14 @@ export function appearanceLogoURL(appearance: PublicAppearance, theme: "light" |
     return resolveEmbeddedAssetUrl(theme === "dark" ? appearance.darkLogoUrl || appearance.logoUrl : appearance.logoUrl || appearance.darkLogoUrl);
 }
 
+// Compact 1:1 brand seal used where the wide lockup would be unreadable.
+// A configured custom logo keeps its own asset so branding stays consistent.
+export function appearanceBrandMarkURL(appearance: PublicAppearance, theme: "light" | "dark") {
+    return appearance.logoConfigured || appearance.darkLogoConfigured ? appearanceLogoURL(appearance, theme) : GOODLUCK_MARK_URL;
+}
+
 export function brandStudioLabel(appearance: PublicAppearance) {
-    if (appearance.brandName === DEFAULT_PUBLIC_APPEARANCE.brandName && appearance.brandSlug === DEFAULT_PUBLIC_APPEARANCE.brandSlug) return "LUCKY CREATIVE STUDIO";
+    if (appearance.brandName === DEFAULT_PUBLIC_APPEARANCE.brandName && appearance.brandSlug === DEFAULT_PUBLIC_APPEARANCE.brandSlug) return "GOOD LUCK CREATIVE STUDIO";
     return appearance.brandSlug.replace(/-+/g, " ").toLocaleUpperCase();
 }
 

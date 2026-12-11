@@ -18,16 +18,20 @@ const (
 const DefaultServerListenAddr = "127.0.0.1:8080"
 
 type Config struct {
-	Profile          Profile
-	DataDir          string
-	DatabaseDriver   string
-	DatabaseURL      string
-	ListenAddr       string
-	LaunchToken      string
-	AutoMigrate      bool
-	ShutdownTimeout  time.Duration
-	RouterMiddleware []gin.HandlerFunc
-	OnBootPhase      func(phase, detail string)
+	Profile        Profile
+	DataDir        string
+	DatabaseDriver string
+	DatabaseURL    string
+	ListenAddr     string
+	LaunchToken    string
+	// DesktopTrustToken 是开发态桌面（Wails 窗口 + 独立后端）共用的启动令牌：
+	// 带对令牌的请求按受信任桌面 UI 处理。打包桌面用 ProfileDesktop 的 LaunchToken，
+	// 服务器 profile 默认没有这条信任路径。
+	DesktopTrustToken string
+	AutoMigrate       bool
+	ShutdownTimeout   time.Duration
+	RouterMiddleware  []gin.HandlerFunc
+	OnBootPhase       func(phase, detail string)
 }
 
 func (c Config) withDefaults() Config {

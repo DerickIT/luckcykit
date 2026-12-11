@@ -75,6 +75,9 @@ func BuildFFmpegArgs(plan Plan, files map[string]string, target string) []string
 		if path == "" {
 			return nil
 		}
+		if seg.Loop {
+			args = append(args, "-stream_loop", "-1")
+		}
 		args = append(args, "-ss", fmt.Sprintf("%.3f", float64(seg.SourceStartMs)/1000), "-t", fmt.Sprintf("%.3f", float64(seg.DurationMs)/1000), "-i", path)
 		volume := seg.Volume
 		if seg.Muted {

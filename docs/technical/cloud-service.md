@@ -71,7 +71,7 @@ Cloud 通过服务端固定配置把公开模型 ID 映射到 NewAPI 内部模�
 
 - `accounts`: 云账号 ID、状态、创建/关闭时间。
 - `account_identities`: `provider`、provider subject、account ID、绑定/撤销时间；`provider + subject` 唯一，原始授权 code 不持久化。
-- `auth_sessions`: session ID、state hash、poll credential hash、状态、过期时间、一次性兑换时间；秘密只保存哈希或短期必要材料。
+- `auth_sessions`: session ID、OAuth state hash、桌面 handoff code hash、绑定客户端 state、状态、过期时间和一次性兑换时间；秘密只保存哈希或短期必要材料。
 - `cloud_sessions`: 会话/刷新凭据哈希、account ID、权限、过期/撤销时间、设备信息最小化记录。
 - `catalog_versions` / `model_prices`: 模型权限、协议、定价版本、生效范围和变更历史。
 - `credit_products`: 产品版本、金额、币种、授予额度、有效期及销售状态；下单后订单保存不可变快照。

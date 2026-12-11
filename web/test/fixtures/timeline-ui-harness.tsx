@@ -28,6 +28,15 @@ const dragProject: TimelineProject = {
     ],
 };
 const dragNode = { id: "first", type: "video", title: "首个素材", metadata: {}, x: 0, y: 0, width: 320, height: 180 } as CanvasNodeData;
+// 旁白字幕场景：音频节点带文稿，打开时间线后可生成估算字幕。
+const narrationNodes = [
+    { id: "voice", type: "audio", title: "旁白", metadata: { prompt: "第一句旁白。第二句旁白。", durationMs: 4000, content: "data:audio/wav;base64,AA==" } },
+] as CanvasNodeData[];
+const narrationProject: TimelineProject = {
+    version: 2, durationMs: 4000,
+    tracks: [{ id: "audio-1", kind: "audio", label: "音频 1", order: 0 }, { id: "subtitle-1", kind: "subtitle", label: "字幕 1", order: 1 }],
+    clips: [{ id: "clip-voice", kind: "audio", nodeId: "voice", trackId: "audio-1", startMs: 0, durationMs: 4000, volume: 1 }],
+};
 const store = createEditorStore();
 store.getState().load(project);
 HTMLAnchorElement.prototype.click = function () { receipt.downloads++; };
@@ -42,5 +51,9 @@ root.render(<App>{mode === "canvas" ?
         <CanvasTimelineDialog node={dragNode} nodes={[]} timeline={dragProject} open onClose={() => root.unmount()}
             onSave={() => {}} onSaveSubtitles={() => {}} onUploadLocalFiles={async () => []}
             onCreateAssembledNode={async () => { receipt.created++; return dragNode; }} /> :
+    mode === "canvas-narration" ?
+        <CanvasTimelineDialog node={narrationNodes[0]} nodes={narrationNodes} timeline={narrationProject} open onClose={() => root.unmount()}
+            onSave={() => {}} onSaveSubtitles={(nodeId, entries) => { receipt.savedSubtitles = { nodeId, entries }; }} onUploadLocalFiles={async () => []}
+            onCreateAssembledNode={async () => { receipt.created++; return narrationNodes[0]; }} /> :
         <EditorStoreProvider store={store} host={{ projectId: "fixture", assets: [], refreshAssets: async () => [] }}><EditorExport /></EditorStoreProvider>
 }</App>);

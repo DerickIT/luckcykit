@@ -74,3 +74,29 @@ func TestNewLaunchTokenReturnsIndependent256BitTokens(t *testing.T) {
 		t.Fatalf("tokens must be distinct 32-byte hex values: %q %q", first, second)
 	}
 }
+
+// 开发态桌面：令牌只用来“标记受信任 UI”，不拒绝其它请求。
+func TestMarkDesktopAuthenticatedOnlyMarksMatchingToken(t *testing.T) {
+	marked := func(token string) bool {
+		seen := false
+		handler := MarkDesktopAuthenticated("dev-token")(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+			seen = DesktopAuthenticated(r)
+		}))
+		req := httptest.NewRequest(http.MethodGet, "/api/assistant/status", nil)
+		if token != "" {
+			req.Header.Set(LaunchTokenHeader, token)
+		}
+		recorder := httptest.NewRecorder()
+		handler.ServeHTTP(recorder, req)
+		if recorder.Code != http.StatusOK {
+			t.Fatalf("MarkDesktopAuthenticated 不应拒绝请求，得到 %d", recorder.Code)
+		}
+		return seen
+	}
+	if !marked("dev-token") {
+		t.Fatal("正确令牌应标记为受信任桌面 UI")
+	}
+	if marked("wrong-token") || marked("") {
+		t.Fatal("令牌不匹配或缺失时不得标记")
+	}
+}

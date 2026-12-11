@@ -151,9 +151,8 @@ func TestEnvelopeDeltaSchemaValidation(t *testing.T) {
 		t.Fatal(err)
 	}
 	validSHA := strings.Repeat("a", 64)
-	r2Full := "https://github.com/DerickIT/luckcykit/releases/download/v2.1.1/LuckyTV-v2.1.1-darwin-arm64.zip"
-	cnbDelta := "https://github.com/DerickIT/luckcykit/releases/download/v2.1.1/LuckyTV-v2.1.1-darwin-arm64-from-v2.1.0.delta.zip"
-	r2Delta := "https://github.com/DerickIT/luckcykit/releases/download/v2.1.1/LuckyTV-v2.1.1-darwin-arm64-from-v2.1.0.delta.zip"
+	fullURL := "https://github.com/DerickIT/luckcykit/releases/download/v2.1.1/LuckyTV-v2.1.1-darwin-arm64.zip"
+	deltaURL := "https://github.com/DerickIT/luckcykit/releases/download/v2.1.1/LuckyTV-v2.1.1-darwin-arm64-from-v2.1.0.delta.zip"
 
 	// Schema 1 must reject deltas.
 	v1WithDelta := Payload{
@@ -163,11 +162,11 @@ func TestEnvelopeDeltaSchemaValidation(t *testing.T) {
 		Notes:   "notes",
 		Platforms: map[string]PlatformArtifact{
 			"darwin-arm64": {
-				URL:    r2Full,
+				URL:    fullURL,
 				SHA256: validSHA,
 				Size:   1000,
 				Deltas: map[string]DeltaArtifact{
-					"v2.1.0": {URLs: []string{r2Delta}, SHA256: validSHA, Size: 100},
+					"v2.1.0": {URLs: []string{deltaURL}, SHA256: validSHA, Size: 100},
 				},
 			},
 		},
@@ -185,11 +184,11 @@ func TestEnvelopeDeltaSchemaValidation(t *testing.T) {
 		Notes:   "notes",
 		Platforms: map[string]PlatformArtifact{
 			"darwin-arm64": {
-				URLs:   []string{r2Full},
+				URLs:   []string{fullURL},
 				SHA256: validSHA,
 				Size:   1000,
 				Deltas: map[string]DeltaArtifact{
-					"v2.1.0": {URLs: []string{cnbDelta, r2Delta}, SHA256: validSHA, Size: 100},
+					"v2.1.0": {URLs: []string{deltaURL}, SHA256: validSHA, Size: 100},
 				},
 			},
 		},
@@ -199,18 +198,18 @@ func TestEnvelopeDeltaSchemaValidation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("expected valid schema 2 with deltas to pass: %v", err)
 	}
-	if len(verified.Platforms["darwin-arm64"].Deltas["v2.1.0"].URLs) != 2 {
+	if len(verified.Platforms["darwin-arm64"].Deltas["v2.1.0"].URLs) != 1 {
 		t.Fatal("expected delta URLs to be preserved")
 	}
 
 	v2BadFrom := v2Valid
 	v2BadFrom.Platforms = map[string]PlatformArtifact{
 		"darwin-arm64": {
-			URLs:   []string{r2Full},
+			URLs:   []string{fullURL},
 			SHA256: validSHA,
 			Size:   1000,
 			Deltas: map[string]DeltaArtifact{
-				"v2.1.1": {URLs: []string{r2Delta}, SHA256: validSHA, Size: 100},
+				"v2.1.1": {URLs: []string{deltaURL}, SHA256: validSHA, Size: 100},
 			},
 		},
 	}
@@ -404,7 +403,7 @@ func newDeltaTestServer(
 	)
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/luckytv/desktop-update-v2.json":
+		case "/DerickIT/luckcykit/releases/latest/download/desktop-update-v2.json":
 			payload := Payload{
 				Schema:  payloadSchemaV2,
 				Version: "v2.1.1",
@@ -432,7 +431,7 @@ func newDeltaTestServer(
 			}
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = w.Write(body)
-		case "/luckytv/v2.1.1/LuckyTV-v2.1.1-darwin-arm64-from-v2.1.0.delta.zip":
+		case "/DerickIT/luckcykit/releases/download/v2.1.1/LuckyTV-v2.1.1-darwin-arm64-from-v2.1.0.delta.zip":
 			if onDelta != nil {
 				onDelta()
 			}
@@ -441,7 +440,7 @@ func newDeltaTestServer(
 				return
 			}
 			serveRange(w, r, deltaBytes)
-		case "/luckytv/v2.1.1/LuckyTV-v2.1.1-darwin-arm64.zip":
+		case "/DerickIT/luckcykit/releases/download/v2.1.1/LuckyTV-v2.1.1-darwin-arm64.zip":
 			if onFull != nil {
 				onFull()
 			}
@@ -559,7 +558,7 @@ func TestWindowsEngineIncrementalUpdateAndFallback(t *testing.T) {
 	makeServer := func(onDelta, onFull func()) *httptest.Server {
 		s := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			switch r.URL.Path {
-			case "/luckytv/desktop-update-v2.json":
+			case "/DerickIT/luckcykit/releases/latest/download/desktop-update-v2.json":
 				payload := Payload{
 					Schema:  payloadSchemaV2,
 					Version: "v2.1.1",
@@ -583,12 +582,12 @@ func TestWindowsEngineIncrementalUpdateAndFallback(t *testing.T) {
 				body, _ := SignEnvelope(priv, payload)
 				w.Header().Set("Content-Type", "application/json")
 				_, _ = w.Write(body)
-			case "/luckytv-downloads/desktop/-/releases/download/v2.1.1/LuckyTV-v2.1.1-windows-amd64-from-v2.1.0.delta.zip":
+			case "/DerickIT/luckcykit/releases/download/v2.1.1/LuckyTV-v2.1.1-windows-amd64-from-v2.1.0.delta.zip":
 				if onDelta != nil {
 					onDelta()
 				}
 				serveRange(w, r, deltaBytes)
-			case "/luckytv-downloads/desktop/-/releases/download/v2.1.1/LuckyTV-v2.1.1-windows-amd64.zip":
+			case "/DerickIT/luckcykit/releases/download/v2.1.1/LuckyTV-v2.1.1-windows-amd64.zip":
 				if onFull != nil {
 					onFull()
 				}

@@ -91,7 +91,16 @@ func Compile(project Project, sources []SourceMeta, opts Options) (*Plan, error)
 			if err != nil {
 				return plan, err
 			}
-			if err := validateSourceTiming(clip, source, sourcesProvided); err != nil {
+			// 循环片段按整源重复补齐：片段可以长于源时长，源内起点必须为 0，
+			// 否则“从偏移开始再折返”会让循环接缝跳到文件开头。
+			loop := clip.Loop
+			sourceStartMs := clip.SourceStartMs
+			if loop {
+				sourceStartMs = 0
+				if err := validateLoopSource(source, sourcesProvided); err != nil {
+					return plan, fmt.Errorf("%w：%s", err, clipLabel(clip))
+				}
+			} else if err := validateSourceTiming(clip, source, sourcesProvided); err != nil {
 				return plan, err
 			}
 			if source.HasAudio != nil && !*source.HasAudio {
@@ -102,11 +111,12 @@ func Compile(project Project, sources []SourceMeta, opts Options) (*Plan, error)
 				SourceID:      sourceID,
 				StartMs:       clip.StartMs,
 				DurationMs:    clip.DurationMs,
-				SourceStartMs: clip.SourceStartMs,
+				SourceStartMs: sourceStartMs,
 				Volume:        clip.Volume,
 				FadeInMs:      clip.FadeInMs,
 				FadeOutMs:     clip.FadeOutMs,
 				Muted:         muted[clip.TrackID],
+				Loop:          loop,
 			})
 		case KindVideo, KindImage:
 			if clip.DurationMs <= 0 {
@@ -319,6 +329,20 @@ func clipSourceCandidates(clip Clip) []string {
 		}
 	}
 	return ids
+}
+
+// validateLoopSource：循环音频只要求源可读；时长由循环补齐，不比对片段时长。
+func validateLoopSource(source SourceMeta, sourcesProvided bool) error {
+	if !sourcesProvided {
+		return nil
+	}
+	if source.HasAudio != nil && !*source.HasAudio {
+		return ErrMissingAudioTrack
+	}
+	if source.DurationMs <= 0 {
+		return ErrUnreadableSource
+	}
+	return nil
 }
 
 func validateSourceTiming(clip Clip, source SourceMeta, sourcesProvided bool) error {

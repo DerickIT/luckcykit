@@ -1539,10 +1539,10 @@
         max-width: min(360px, calc(50vw - 88px));
     }
 
-    .canvas-topbar-brand-mark { display: grid; width: 24px; height: 24px; flex: 0 0 24px; place-items: center; overflow: hidden; border-radius: 6px; background: #f4f4f4; }
-    .canvas-topbar-brand-mark[data-logo-frame-enabled="false"] { background: #f4f4f4 !important; border-radius: 6px !important; }
-    .canvas-topbar-brand-mark-image { width: 18px; height: 18px; object-fit: contain; filter: invert(1); }
-    .canvas-topbar-brand-mark-fallback { color: #101010; font-size: 14px; font-weight: 700; line-height: 1; }
+    .canvas-topbar-brand-mark { display: grid; width: 24px; height: 24px; flex: 0 0 24px; place-items: center; overflow: hidden; border-radius: 7px; background: color-mix(in srgb, var(--primary) 12%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 30%, transparent); }
+    .canvas-topbar-brand-mark[data-logo-frame-enabled="false"] { background: transparent !important; border-radius: 7px !important; box-shadow: none !important; }
+    .canvas-topbar-brand-mark-image { width: 18px; height: 18px; object-fit: contain; }
+    .canvas-topbar-brand-mark-fallback { width: 18px; height: 18px; object-fit: contain; }
 
     /* LibTV's project menu is intentionally sparse: four text-only rows at
        the same scale as the compact 32px top bar, with one structural divider. */
@@ -2455,8 +2455,6 @@
     }
 
     .full-screen-loader-logo-image { width: 38px; height: 38px; }
-    .full-screen-loader-logo-fallback { display: block; width: 36px; height: 36px; background: currentColor; mask: url('/lucky-logo.png') center / contain no-repeat; -webkit-mask: url('/lucky-logo.png') center / contain no-repeat; }
-    .workspace-route-loader-logo .full-screen-loader-logo-fallback { width: 16px; height: 16px; }
 
     .full-screen-loader-orbit {
         position: absolute;
@@ -2563,37 +2561,52 @@
     }
 
     .full-screen-loader {
-        background: #090909;
-        background-image: none;
-        color: #fff;
+        background: var(--workspace-page);
+        background-image:
+            radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--workspace-accent) 18%, transparent), transparent 34%),
+            linear-gradient(135deg, color-mix(in srgb, var(--workspace-accent) 7%, transparent), transparent 56%);
+        color: var(--foreground);
         animation: none;
     }
 
-    .full-screen-loader::before { display: none; }
+    .full-screen-loader::before {
+        display: block;
+        background: linear-gradient(115deg, transparent 32%, color-mix(in srgb, var(--workspace-accent) 12%, transparent) 48%, transparent 63%);
+        content: "";
+        pointer-events: none;
+        animation: luckytv-loading-sweep 3.6s ease-in-out infinite;
+    }
 
     .luckytv-loading-logo {
         display: block;
-        width: min(240px, 42vw);
-        aspect-ratio: 17 / 10;
-        background: linear-gradient(105deg, #c9c9c9 0%, #e4e4e4 43%, #fff 49%, #fff 52%, #e4e4e4 58%, #c9c9c9 100%);
-        background-size: 240% 100%;
-        background-position: 100% 0;
-        -webkit-mask: url('/lucky-logo.png') center / contain no-repeat;
-        mask: url('/lucky-logo.png') center / contain no-repeat;
-        animation: appearance-bootstrap-shimmer 2.6s ease-in-out infinite;
+        width: min(260px, 48vw);
+        height: auto;
+        aspect-ratio: 420 / 120;
+        object-fit: contain;
+        filter: drop-shadow(0 18px 36px color-mix(in srgb, var(--workspace-accent) 22%, transparent));
+        animation: luckytv-loading-breathe 2.8s ease-in-out infinite;
     }
 
-    .luckytv-loading-logo.is-compact { width: 48px; }
+    .luckytv-loading-logo-fallback-image {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+    }
 
-    .workspace-route-loader { background: #090909; color: #fff; }
+    .luckytv-loading-logo.is-compact { width: 48px; aspect-ratio: 1; }
+
+    .workspace-route-loader { background: var(--workspace-page); color: var(--foreground); }
     .workspace-route-loader-content { gap: var(--space-2); color: inherit; }
 
+    @keyframes luckytv-loading-sweep { 0%, 100% { opacity: .35; transform: translateX(-25%); } 50% { opacity: 1; transform: translateX(25%); } }
+    @keyframes luckytv-loading-breathe { 0%, 100% { transform: scale(.97); } 50% { transform: scale(1.025); } }
+
     @media (prefers-reduced-motion: reduce) {
-        .luckytv-loading-logo {
-            animation: none;
-            background: #f2f2f2;
-        }
+        .full-screen-loader::before,
+        .luckytv-loading-logo { animation: none; }
     }
+
 
     :where(.ant-btn) {
         letter-spacing: 0;

@@ -102,6 +102,8 @@ export type TimelineClip = {
     volume?: number;
     fadeInMs?: number;
     fadeOutMs?: number;
+    /** 音频循环补齐：整段重复源文件到片段时长，源内起点视为 0。 */
+    loop?: boolean;
     /** 字幕片段：对应源视频节点 subtitleEntries 的下标（-1 表示未关联） */
     subtitleEntryIndex?: number;
     /** 字幕片段文本快照，时间线内直接展示，不与节点双向同步 */

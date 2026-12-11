@@ -350,3 +350,119 @@ func TestWriteConfigUsesRestrictedPermissions(t *testing.T) {
 		t.Fatalf("effective config = %#v configured=%v", config, configured)
 	}
 }
+
+// 源码形态（go run）没有随包 agent-host：从仓库工作目录解析宿主命令，避免内置助手不可用。
+func TestSourceHostConfigFindsRepoCheckout(t *testing.T) {
+	root := t.TempDir()
+	files := map[string]string{
+		filepath.Join(root, "backend", "go.mod"):        "module fixture\n",
+		filepath.Join(root, "agent-host", "server.mjs"): "// fixture\n",
+	}
+	for path, content := range files {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	entry := filepath.Join(root, "agent-host", "server.mjs")
+	hasNode := func(name string) (string, error) {
+		if name == "node" {
+			return "/opt/node/bin/node", nil
+		}
+		return "", os.ErrNotExist
+	}
+	config, ok := SourceHostConfig(filepath.Join(root, "backend"), hasNode)
+	if !ok || config.HostCommand != "/opt/node/bin/node" || len(config.HostArgs) != 1 || config.HostArgs[0] != entry {
+		t.Fatalf("源码形态解析错误: %#v ok=%v", config, ok)
+	}
+	if config, ok := SourceHostConfig(root, func(string) (string, error) { return "/usr/local/bin/bun", nil }); !ok || config.HostCommand != "/usr/local/bin/bun" {
+		t.Fatalf("没有 node 时应退回 bun: %#v ok=%v", config, ok)
+	}
+	if _, ok := SourceHostConfig(root, func(string) (string, error) { return "", os.ErrNotExist }); ok {
+		t.Fatal("没有可执行运行时不得解析出命令")
+	}
+	// 不是仓库布局（缺少 backend/go.mod）时不得命中，避免误把任意目录当源码树。
+	if _, ok := SourceHostConfig(t.TempDir(), hasNode); ok {
+		t.Fatal("非仓库目录不应解析出宿主命令")
+	}
+}
+
+func TestEffectiveConfigSourceFallbackRequiresOptIn(t *testing.T) {
+	root := t.TempDir()
+	for path, content := range map[string]string{
+		filepath.Join(root, "backend", "go.mod"):        "module fixture\n",
+		filepath.Join(root, "agent-host", "server.mjs"): "// fixture\n",
+	} {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Chdir(filepath.Join(root, "backend"))
+	lookPath := func(string) (string, error) { return "/opt/node/bin/node", nil }
+
+	off := New(Options{DataDir: t.TempDir(), LookPath: lookPath})
+	if config, configured := off.EffectiveConfig(); configured || config.HostCommand != "" {
+		t.Fatalf("未开启回退时不应解析命令: %#v configured=%v", config, configured)
+	}
+
+	on := New(Options{DataDir: t.TempDir(), LookPath: lookPath, SourceFallback: true})
+	config, configured := on.EffectiveConfig()
+	if !configured || config.HostCommand != "/opt/node/bin/node" || config.HostArgs[0] != filepath.Join(root, "agent-host", "server.mjs") {
+		t.Fatalf("开启回退应解析仓库 agent-host: %#v configured=%v", config, configured)
+	}
+
+	// 本机显式配置优先于源码回退。
+	dataDir := t.TempDir()
+	saved := New(Options{DataDir: dataDir, LookPath: lookPath, SourceFallback: true})
+	if err := saved.WriteConfig(HostConfig{Model: "m", HostCommand: "/custom/host", HostArgs: []string{"--flag"}}); err != nil {
+		t.Fatal(err)
+	}
+	config, configured = saved.EffectiveConfig()
+	if !configured || config.HostCommand != "/custom/host" || len(config.HostArgs) != 1 || config.HostArgs[0] != "--flag" {
+		t.Fatalf("本机配置必须优先: %#v configured=%v", config, configured)
+	}
+}
+
+// 开发二进制构建到仓库内、但工作目录不在仓库时，仍应按可执行文件位置找到 agent-host。
+func TestEffectiveConfigSourceFallbackUsesExecutableLayout(t *testing.T) {
+	root := t.TempDir()
+	for path, content := range map[string]string{
+		filepath.Join(root, "backend", "go.mod"):        "module fixture\n",
+		filepath.Join(root, "agent-host", "server.mjs"): "// fixture\n",
+	} {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	executable := filepath.Join(root, "backend", "cmd", "desktop", "build", "bin", "LuckyTV.exe")
+	t.Chdir(t.TempDir())
+	host := New(Options{
+		DataDir:        t.TempDir(),
+		SourceFallback: true,
+		Executable:     func() (string, error) { return executable, nil },
+		LookPath:       func(string) (string, error) { return "/opt/node/bin/node", nil },
+	})
+	config, configured := host.EffectiveConfig()
+	if !configured || config.HostArgs[0] != filepath.Join(root, "agent-host", "server.mjs") {
+		t.Fatalf("应按可执行文件位置解析仓库 agent-host: %#v configured=%v", config, configured)
+	}
+}
+
+func TestHostLogPathStaysInDataDir(t *testing.T) {
+	dataDir := t.TempDir()
+	host := New(Options{DataDir: dataDir})
+	if got, want := host.LogPath(), filepath.Join(dataDir, "logs", "agent-host.log"); got != want {
+		t.Fatalf("LogPath() = %q, want %q", got, want)
+	}
+	if got := New(Options{}).LogPath(); got != "" {
+		t.Fatalf("没有数据目录时不应给出日志路径，得到 %q", got)
+	}
+}

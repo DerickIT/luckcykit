@@ -249,6 +249,11 @@ func TestAssistantStatusReportsUnreachableHost(t *testing.T) {
 	if data["reason"] != "host_unreachable" && data["reason"] != "host_start_failed" {
 		t.Fatalf("reason 应指向宿主问题，得到 %v", data["reason"])
 	}
+	// 面板必须能指向本地日志：桌面形态没有控制台，只报“没准备好”无从排查。
+	logPath, _ := data["logPath"].(string)
+	if !strings.HasSuffix(logPath, "agent-host.log") {
+		t.Fatalf("状态应带本地日志路径，得到 %q", logPath)
+	}
 }
 
 // 对话流：后端生成 turnId 与轮前版本交给宿主，并从 turn_end 记住这轮的变更；

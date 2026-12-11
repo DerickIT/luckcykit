@@ -59,14 +59,14 @@ LuckyTV Desktop
 
 ### 微信扫码登录
 
-1. Desktop 请求创建一次性 login session。
-2. Cloud 创建高熵随机 state、过期时间和短期轮询凭据，返回 QR/授权 URL。
-3. 用户在微信授权页面确认，微信把临时授权结果回调 Cloud。
-4. Cloud 校验 state、应用/回调配置和授权码，完成身份映射；授权码一次性消费。
-5. Desktop 轮询获得完成状态并交换最小权限云会话；服务端使轮询凭据失效。
+1. Desktop 在回环地址准备一次性回调地址和客户端 state，请求 `GET /api/v1/auth/wechat/start`；Cloud 只接受 loopback HTTP 回调地址。
+2. Cloud 生成高熵随机 OAuth state、过期时间，返回微信授权 URL。
+3. 用户在微信授权页面确认，微信把授权结果回调 Cloud；Cloud 校验 state、应用/回调配置并兑换 code。
+4. Cloud 强制要求 UnionID，完成身份映射；授权码一次性消费，不按昵称、头像或邮箱自动合并账号。
+5. 桌面场景重定向到一次性 loopback handoff URL，Desktop 以 `POST /api/v1/auth/wechat/handoff` 提交 `{code,state}`，单次兑换为云会话；Web 场景直接设置安全 Cookie。
 6. 过期、取消、拒绝、撤销均明确返回；重复回调不重复创建账号或会话。
 
-桌面端不直接兑换微信授权码，不保存 AppSecret；具体回调与二维码形态取决于已审核的微信开放平台产品。
+当前实现使用一次性 handoff code，不使用桌面轮询凭据。桌面端不直接兑换微信授权码，不保存 AppSecret；具体回调与二维码形态取决于已审核的微信开放平台产品。
 
 ### 充值与入账
 
@@ -98,7 +98,7 @@ LuckyTV Desktop
 
 - 一个云服务应用单元、一个受控云数据库、一个独立受控的 NewAPI 上游和分别管理的秘密配置作为首期方向；Cloud 与 NewAPI 的管理面、数据库和凭据相互隔离。数据库产品、地域、容灾等级、队列与对象存储尚待运维决策。
 - Cloud 只访问 NewAPI 固定数据面；NewAPI 管理面不得公开给客户端、Skill 或 Agent。Cloud 的公开模型目录、价格版本、点数账本和客户任务仍是 Cloud 权威，不能由 NewAPI 的渠道配置替代。
-- 微信回调、支付通知和 Cloud API 只在 HTTPS 公网域名上开放；桌面本地 API 不公开。
+- 微信回调、支付通知和 Cloud API 只在 HTTPS 公网域名上开放；桌面本地 API 不公开。当前 Cloud 进程（含生产环境）只允许监听 loopback 地址，公网入口必须由 HTTPS 反向代理转发；该约束尚未在真实部署中验证。
 - 沙箱、测试和生产使用不同应用、密钥、数据库和支付商户配置；禁止跨环境复用真实凭据。
 - 当模型网关需要独立扩缩容、支付隔离或独立故障域成为实际需求时，再依据现有模块接口拆分服务；客户端 API 尽量保持稳定。
 

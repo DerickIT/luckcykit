@@ -71,6 +71,8 @@ type Clip struct {
 	DirectMedia        *DirectMedia `json:"directMedia"`
 	Title              string       `json:"title,omitempty"`
 	SubtitleEntryIndex *int         `json:"subtitleEntryIndex,omitempty"`
+	// Loop 只对音频片段有效：整段重复源文件以补齐片段时长（源内起点强制为 0）。
+	Loop bool `json:"loop,omitempty"`
 }
 
 // Volume 缺省为 1；显式的 0 必须保留为静音。
@@ -152,6 +154,7 @@ type AudioClip struct {
 	FadeInMs      int64   `json:"fadeInMs,omitempty"`
 	FadeOutMs     int64   `json:"fadeOutMs,omitempty"`
 	Muted         bool    `json:"muted,omitempty"`
+	Loop          bool    `json:"loop,omitempty"`
 }
 
 type Subtitle struct {
