@@ -191,8 +191,13 @@ $corsOrigins = @("http://wails.localhost", "https://wails.localhost")
 if ($env:CANVAS_CORS_ORIGINS) { $corsOrigins += ($env:CANVAS_CORS_ORIGINS -split ",") }
 $env:CANVAS_CORS_ORIGINS = (($corsOrigins | Where-Object { $_ } | ForEach-Object { $_.Trim() }) -join ",")
 # 同一枚启动令牌同时交给后端与桌面壳：后端据此把带令牌的请求当成受信任桌面 UI，
-# 不再要求 wails.localhost 恰好命中同源 allowlist。
-if ($launchToken) { $env:CANVAS_DESKTOP_LAUNCH_TOKEN = $launchToken }
+# 不再要求 wails.localhost 恰好命中同源 allowlist。清理非桌面运行时继承的旧令牌，
+# 避免同一个 PowerShell 会话后续启动 server profile 时意外启用桌面信任路径。
+if ($launchToken) {
+    $env:CANVAS_DESKTOP_LAUNCH_TOKEN = $launchToken
+} else {
+    Remove-Item Env:CANVAS_DESKTOP_LAUNCH_TOKEN -ErrorAction SilentlyContinue
+}
 Write-Host ("    助手来源：{0}；CORS：{1}；桌面令牌：{2}" -f $env:LUCKYTV_ALLOWED_ORIGINS, $env:CANVAS_CORS_ORIGINS, $(if ($launchToken) { "已注入（同一枚交给后端与窗口）" } else { "未注入（仅 -Desktop 需要）" })) -ForegroundColor DarkGray
 
 try {

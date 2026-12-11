@@ -53,6 +53,22 @@ func TestDecodeSettingKeepsCustomLogo(t *testing.T) {
 	}
 }
 
+func TestDecodeSettingKeepsCustomizedBuiltInSkin(t *testing.T) {
+	themes := DefaultSkinThemes()
+	themes[0].Tokens.Light.Primary = "#123456"
+	raw, err := json.Marshal(Setting{SchemaVersion: 7, BrandName: legacyBrandName, BrandSlug: legacyBrandSlug, SkinID: legacySkinID, SkinThemes: themes})
+	if err != nil {
+		t.Fatal(err)
+	}
+	value, err := decodeSetting(string(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if value.BrandName != legacyBrandName || value.SkinThemes[0].Tokens.Light.Primary != "#123456" {
+		t.Fatalf("customized built-in skin = %#v", value)
+	}
+}
+
 func TestDecodeSettingKeepsCustomSkinLibrary(t *testing.T) {
 	themes := DefaultSkinThemes()
 	custom := CloneSkin(themes[0], "my-skin", "我的皮肤", "")

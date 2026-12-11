@@ -264,7 +264,7 @@ func (s *supervisor) startOwned(config HostConfig, fingerprint string, timeout t
 	done := s.done
 	ownedCmd := cmd
 	if logFile != nil {
-		fmt.Fprintf(logFile, "\n=== agent-host 启动 %s pid=%d 命令=%q\n", time.Now().Format(time.RFC3339), cmd.Process.Pid, strings.Join(parts, " "))
+		fmt.Fprintf(logFile, "\n=== agent-host 启动 %s pid=%d executable=%q args=%d\n", time.Now().Format(time.RFC3339), cmd.Process.Pid, filepath.Base(parts[0]), len(parts)-1)
 	}
 	go func() {
 		_ = ownedCmd.Wait()

@@ -37,9 +37,13 @@ describe("planMediaInsertion", () => {
         expect(plan?.createdTrack?.order).toBe(4);
     });
 
-    test("锁定的音轨不参与入轨", () => {
+    test("锁定的音轨不参与入轨，但仍可新建音轨", () => {
         const locked: TimelineTrack[] = tracks.map((track) => (track.kind === "audio" ? { ...track, locked: true } : track));
-        expect(planMediaInsertion({ kind: "audio", targetStartMs: 0, durationMs: 1_000, clips: [], tracks: locked })).toBeNull();
+        expect(planMediaInsertion({ kind: "audio", targetStartMs: 0, durationMs: 1_000, clips: [], tracks: locked })).toMatchObject({
+            trackId: "audio-2",
+            startMs: 0,
+            createdTrack: { id: "audio-2", label: "音频 2" },
+        });
     });
 
     test("没有音频轨时返回空，交由界面提示", () => {

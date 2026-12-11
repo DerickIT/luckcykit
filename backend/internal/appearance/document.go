@@ -3,6 +3,7 @@ package appearance
 import (
 	"encoding/json"
 	"errors"
+	"reflect"
 	"strings"
 
 	"luckytv/backend/internal/model"
@@ -95,12 +96,19 @@ func (p legacyAppearanceProbe) legacySkinThemes() bool {
 		return true
 	}
 	themes := *p.SkinThemes
-	expected := strings.Split(legacySkinThemeIDs, ",")
-	if len(themes) != len(expected) {
+	expectedIDs := strings.Split(legacySkinThemeIDs, ",")
+	if len(themes) != len(expectedIDs) {
 		return false
 	}
-	for index, theme := range themes {
-		if strings.TrimSpace(strings.ToLower(theme.ID)) != expected[index] {
+
+	// Compare the complete normalized built-in themes. IDs alone are not
+	// enough: users can keep a built-in skin ID while customizing its tokens.
+	// Normalization fills fields introduced after the legacy document was
+	// written, so an untouched older document still compares equal.
+	normalized := NormalizeSkinThemes(themes)
+	builtins := DefaultSkinThemes()
+	for index, theme := range normalized {
+		if strings.TrimSpace(strings.ToLower(theme.ID)) != expectedIDs[index] || !reflect.DeepEqual(theme, builtins[index]) {
 			return false
 		}
 	}

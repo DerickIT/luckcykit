@@ -56,9 +56,15 @@ function orderedTracks(tracks: TimelineTrack[], kind: MediaInsertionKind): Timel
 export function planMediaInsertion({ kind, targetStartMs, durationMs, clips, tracks }: PlanMediaInsertionArgs): MediaInsertionPlan | null {
     const startMs = Math.max(0, Math.round(targetStartMs));
     const candidates = orderedTracks(tracks, kind);
-    if (!candidates.length) return null;
 
     if (kind === "audio") {
+        // Locked tracks cannot receive clips, but they do not prevent creating
+        // another audio track while the six-track limit has not been reached.
+        if (!candidates.length) {
+            if (!tracks.some((track) => track.kind === "audio")) return null;
+            const createdTrack = nextAudioTrack({ tracks });
+            return createdTrack ? { trackId: createdTrack.id, startMs, createdTrack } : null;
+        }
         for (const track of candidates) {
             const placement = findNearestAvailablePlacement({ targetStartMs: startMs, durationMs, trackId: track.id, clips });
             if (placement.fits && placement.startMs === startMs) return { trackId: track.id, startMs };

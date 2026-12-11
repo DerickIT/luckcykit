@@ -254,9 +254,10 @@ func Open(_ context.Context, raw Config) (result *Runtime, openErr error) {
 		_ = agentconnect.RetryStaleOneClickCredentials(agentops.NewClientRegistry(svc.DataDir()), svc.DataDir())
 	}
 	assistantHostOptions := assistantruntime.OptionsFromService(svc)
-	// 源码/开发形态没有随包 agent-host 布局：允许按仓库工作目录解析，避免内置助手不可用。
-	// 打包形态先命中随包布局，不会用到这条回退。
-	assistantHostOptions.SourceFallback = true
+	// 打包形态先命中随包布局；桌面开发形态没有随包布局时，再按仓库工作目录解析。
+	// 服务端 profile
+	// 即使从仓库 checkout 启动，也必须使用显式配置或随包宿主。
+	assistantHostOptions.SourceFallback = cfg.Profile == ProfileDesktop
 	assistantHost := assistantruntime.New(assistantHostOptions)
 	svc.SetAssistantContinuationSubmitter(canvasHandler.AssistantContinuationSubmitter(svc, assistantHost))
 	api := router.Group("/api")
