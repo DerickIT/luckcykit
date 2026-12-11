@@ -142,15 +142,21 @@ func (c Config) Validate() error {
 		if err != nil || (parsed.Scheme != "postgres" && parsed.Scheme != "postgresql") || parsed.Host == "" || parsed.User == nil || parsed.Fragment != "" {
 			return fmt.Errorf("LUCKYTV_CLOUD_DATABASE_URL must be a PostgreSQL URL")
 		}
+		if len(c.AdminBootstrapSecret) < 32 || c.AdminBootstrapEmail == "" || len(c.AdminInitialSecret) < 32 {
+			return fmt.Errorf("production admin bootstrap secret, email, and initial secret are required; secrets must contain at least 32 bytes")
+		}
+	}
+	wechatConfigured := strings.TrimSpace(c.WeChatAppID) != "" || strings.TrimSpace(c.WeChatAppSecret) != "" || strings.TrimSpace(c.WeChatCallbackURL) != ""
+	if c.Environment == "production" && !wechatConfigured {
+		return fmt.Errorf("production WeChat App ID, App Secret, and HTTPS callback URL are required")
+	}
+	if wechatConfigured {
 		if strings.TrimSpace(c.WeChatAppID) == "" || strings.TrimSpace(c.WeChatAppSecret) == "" {
-			return fmt.Errorf("WeChat App ID and App Secret are required in production")
+			return fmt.Errorf("WeChat App ID and App Secret must be configured together")
 		}
 		callback, err := url.Parse(c.WeChatCallbackURL)
 		if err != nil || callback.Scheme != "https" || callback.Host == "" || callback.User != nil || callback.RawQuery != "" || callback.Fragment != "" {
 			return fmt.Errorf("LUCKYTV_CLOUD_WECHAT_CALLBACK_URL must be an HTTPS URL without credentials, query, or fragment")
-		}
-		if len(c.AdminBootstrapSecret) < 32 || c.AdminBootstrapEmail == "" || len(c.AdminInitialSecret) < 32 {
-			return fmt.Errorf("production admin bootstrap secret, email, and initial secret are required; secrets must contain at least 32 bytes")
 		}
 	}
 	if c.Environment == "production" && len(c.AllowedOrigins) == 0 {

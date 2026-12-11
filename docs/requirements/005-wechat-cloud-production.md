@@ -61,7 +61,8 @@
 ## 6. 约束与决策
 
 - 已确认决策：微信开放平台网站应用；UnionID 必须存在；PostgreSQL 生产；独立 cloud Web；Native 支付；永久点数；外部人工退款登记；管理员四角色（TOTP MFA 为目标要求，尚未实现）；环境 Secret 注入。
-- 待确认问题：生产域名、微信开放平台应用配置、商户号/证书/平台证书、PostgreSQL 连接与备份、Secret Manager、SMTP/通知和正式运营负责人。
+- 已提供的联调信息：微信开放平台回调域名为 `www.luckytv.top`，HTTPS 已就绪；代码侧完整回调 URL 约定为 `https://www.luckytv.top/api/v1/auth/wechat/callback`，云 API 根地址约定为 `https://www.luckytv.top/api/v1`。仍需确认反向代理已将 `/api/v1/` 转发到 Cloud loopback 服务。
+- 待确认问题：微信开放平台应用配置是否已保存、商户号/证书/平台证书、PostgreSQL 连接与备份、Secret Manager、SMTP/通知和正式运营负责人。AppID/AppSecret 通过 Secret 环境注入，不写入仓库。
 - 兼容性/迁移约束：已发布沙箱迁移不可改写；生产首次使用独立数据库；不迁移既有沙箱数据。
 - 安全、隐私、费用、频率或合规约束：密钥不入仓库、日志、URL 或普通响应；API Token 每账号最多 10 个有效值已实现；每 Token 每分钟 60 次和每账号并发任务 3 个是规划上限，尚未实现；未知上游状态保留预留。
 - 依赖或禁止事项：禁止无真实验签的支付到账；禁止客户端计算余额、价格或扣费；禁止把桌面 owner/launch token 作为云认证。

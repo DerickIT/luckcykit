@@ -100,6 +100,42 @@ func TestSandboxRequiresLoopbackAndNonProduction(t *testing.T) {
 	}
 }
 
+func TestWeChatConfigurationRequiresCompleteHTTPSSettings(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		vars map[string]string
+		want string
+	}{
+		{name: "missing secret", vars: map[string]string{"LUCKYTV_CLOUD_WECHAT_APP_ID": "app-id"}, want: "configured together"},
+		{name: "missing callback", vars: map[string]string{"LUCKYTV_CLOUD_WECHAT_APP_ID": "app-id", "LUCKYTV_CLOUD_WECHAT_APP_SECRET": "secret"}, want: "CALLBACK_URL"},
+		{name: "callback query", vars: map[string]string{
+			"LUCKYTV_CLOUD_WECHAT_APP_ID": "app-id", "LUCKYTV_CLOUD_WECHAT_APP_SECRET": "secret",
+			"LUCKYTV_CLOUD_WECHAT_CALLBACK_URL": "https://cloud.example.com/callback?provider=wechat",
+		}, want: "CALLBACK_URL"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			_, err := LoadFrom(func(key string) string { return test.vars[key] })
+			if err == nil || !strings.Contains(err.Error(), test.want) {
+				t.Fatalf("expected error containing %q, got %v", test.want, err)
+			}
+		})
+	}
+}
+
+func TestProductionRequiresWeChatConfiguration(t *testing.T) {
+	vars := map[string]string{
+		"LUCKYTV_CLOUD_ENV":                    "production",
+		"LUCKYTV_CLOUD_DATABASE_URL":           "postgres://cloud:secret@db.example.com/cloud",
+		"LUCKYTV_CLOUD_ADMIN_BOOTSTRAP_SECRET": strings.Repeat("b", 32),
+		"LUCKYTV_CLOUD_ADMIN_BOOTSTRAP_EMAIL":  "admin@example.com",
+		"LUCKYTV_CLOUD_ADMIN_INITIAL_SECRET":   strings.Repeat("i", 32),
+	}
+	_, err := LoadFrom(func(key string) string { return vars[key] })
+	if err == nil || !strings.Contains(err.Error(), "production WeChat") {
+		t.Fatalf("missing production WeChat configuration error = %v", err)
+	}
+}
+
 func TestProductionRequiresAllowedOrigins(t *testing.T) {
 	vars := map[string]string{
 		"LUCKYTV_CLOUD_ENV":                    "production",

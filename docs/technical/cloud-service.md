@@ -38,7 +38,15 @@ HTTP/router -> handler/DTO -> application use case
 | Web 会话 | 微信回调直接设置 `Secure`、`HttpOnly`、`SameSite=Lax` Cookie | 无 handoff 参数时使用；session token 不进入 URL |
 | 刷新/退出 | `POST /api/v1/sessions/revoke` | 当前实现支持会话撤销；刷新策略仍待后续设计 |
 
-生产必须配置 `LUCKYTV_CLOUD_ALLOWED_ORIGINS`，使用逗号分隔的精确 origin（例如 `https://cloud.example.com`）；服务端只允许这些 origin 的 CORS 请求并支持 credentials，拒绝 `*` 和未列出的来源。开发沙箱可按需配置本地 WebView origin。
+生产必须配置 `LUCKYTV_CLOUD_ALLOWED_ORIGINS`，使用逗号分隔的精确 origin（例如 `https://www.luckytv.top`）；服务端只允许这些 origin 的 CORS 请求并支持 credentials，拒绝 `*` 和未列出的来源。开发沙箱可按需配置本地 WebView origin。
+
+微信开放平台网站应用的回调域名只填写主机名 `www.luckytv.top`。云服务环境变量使用完整回调 URL：
+
+```text
+LUCKYTV_CLOUD_WECHAT_CALLBACK_URL=https://www.luckytv.top/api/v1/auth/wechat/callback
+```
+
+公网 HTTPS 反向代理必须把 `/api/v1/` 转发到 `backend/cmd/cloud` 的 loopback 监听地址，并保留原始 HTTPS 入口。桌面端的云 API 地址应配置为 `https://www.luckytv.top/api/v1`。AppID 与 AppSecret 只能通过运行环境 Secret 注入；不要写入仓库、前端构建变量、URL、日志或聊天记录。
 
 ### Catalog、Orders、Ledger
 
